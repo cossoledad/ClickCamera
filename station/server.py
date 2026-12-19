@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
-from engine import Engine, validate
+from engine import Engine, validate, formats, default_format, select_format
 from recording import Recorder
 from live import Monitor
 
@@ -175,6 +175,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, dict(name=cam["name"], mode=cam["mode"], model=s.engine.backend,
                 online=Path(cam["device"]).exists(), ready=s.ready, busy=s.gate.locked(),
                 rtc=bool(s.monitor.loop), live=s.monitor.preview.running,
+                formats=[dict(key=f.key, stereo=f.stereo) for f in formats(cam)],
+                defaultFormat=default_format(cam).key, liveFormat=s.monitor.preview.fmt.key,
                 size=[cam["width"], cam["height"]], limit=s.limit, rotate180=cam.get("rotate180", False),
                 shots=[item[0] for item in reversed(list(s.photos.values()))]))
         match = re.fullmatch(r"/api/shot/([0-9a-f]{16})/(image\.jpg|preview\.jpg|depth\.bin|depth\.png)", self.path)
@@ -243,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
     def live_post(self):
         monitor = self.server.monitor
         op = self.path.removeprefix("/api/live/")
-        if op not in ("frame", "offer", "stop", "ping"):
+        if op not in ("frame", "format", "offer", "stop", "ping"):
             return self.reply(404, {})
         length = self.headers.get("Content-Length", "")
         if not length.isdigit() or len(length) > 5 or int(length) > 49152:
@@ -254,8 +256,12 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(int(length)) or b"{}")
             if not isinstance(data, dict):
                 return self.reply(400, {})
+            if op == "format":
+                fmt = select_format(self.server.engine.cam, data["format"])
+                monitor.preview.select(fmt)
+                return self.reply(200, {"liveFormat": fmt.key})
             if op == "frame":
-                return self.reply(200, monitor.preview.jpeg(), "image/jpeg")
+                return self.reply(200, monitor.preview.jpeg(data.get("raw") is True), "image/jpeg")
             return self.reply(200, monitor.command(op, data))
         except (ValueError, KeyError, TypeError):
             return self.reply(400, {})
@@ -293,11 +299,21 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/clear":
                 s.photos.clear()
                 return self.reply(200, {})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 <= length <= 256:
+                    raise ValueError()
+                data = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(data, dict):
+                    raise ValueError()
+                fmt = select_format(s.engine.cam, data.get("format"))
+            except ValueError:
+                return self.reply(400, {})
             watchdog = threading.Timer(35, timed_out)
             watchdog.start()
             try:
                 with s.device:
-                    meta, photo, depth, preview = s.engine.shoot()
+                    meta, photo, depth, preview = s.engine.shoot(fmt)
             except Exception:
                 logging.exception("Capture failed")
                 return self.reply(503, {})

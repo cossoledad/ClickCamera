@@ -7,8 +7,66 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
+
+
+class Format(NamedTuple):
+    width: int
+    height: int
+    # Map a pixel in either eye to the calibrated 1520-square crop.
+    scale: float = 0
+    dx: float = 0
+    dy: float = 0
+
+    @property
+    def stereo(self):
+        return self.scale > 0
+
+    @property
+    def view(self):
+        return (self.width // 2 if self.stereo else self.width, self.height)
+
+    @property
+    def key(self):
+        return f"{self.width}x{self.height}"
+
+    def intrinsics(self, fit):
+        x, y = fit["principal_left_xy_px"]
+        return [fit["focal_left_and_right_minus_left_px"][0] / self.scale,
+                (x-self.dx)/self.scale, (y-self.dy)/self.scale]
+
+
+# Crop offsets measured against the same scene in both eyes. Smaller modes
+# do not all use the centre of the sensor. Zero scale denotes a mono feed.
+FORMATS = (
+    Format(3840, 1080, 1, -200, 220), Format(2160, 1080, 1520/1080),
+    Format(3040, 1520, 1), Format(3840, 1520, 1, -200),
+    Format(2560, 720, 1.5, -200), Format(1280, 480, 3, -200, .5),
+    Format(1920, 1080), Format(1280, 720), Format(1280, 712),
+    Format(1920, 1072), Format(640, 480), Format(640, 472),
+)
+CALIBRATION = next(f for f in FORMATS if f.key == "3040x1520")
+
+
+def formats(cam):
+    if cam["mode"] == "mono":  # standalone camera, no module presets
+        return (Format(cam["width"], cam["height"]),)
+    return FORMATS
+
+
+def default_format(cam):
+    return next(f for f in formats(cam) if f[:2] == (cam["width"], cam["height"]))
+
+
+def select_format(cam, key):
+    if key is None:
+        return default_format(cam)
+    for fmt in formats(cam):
+        if key == fmt.key:
+            return fmt
+    raise ValueError("Unsupported resolution")
 
 
 def elapsed(t):
@@ -26,8 +84,8 @@ def validate(config):
     for key, low, high in (("width", 32, 4096), ("height", 32, 3072), ("fps", 1, 60), ("warmup", 0, 60)):
         if type(cam[key]) is not int or not low <= cam[key] <= high:
             raise ValueError(f"Invalid {key}")
-    if cam["mode"] == "stereo" and (cam["width"], cam["height"]) != (3040, 1520):
-        raise ValueError("This stereo profile requires 3040 x 1520")
+    if cam["mode"] == "stereo" and not any(f.stereo and f[:2] == (cam["width"], cam["height"]) for f in FORMATS):
+        raise ValueError("Unsupported stereo profile")
     if type(cam.get("live_fps", 30)) is not int or not 1 <= cam.get("live_fps", 30) <= 60:
         raise ValueError("Invalid live_fps")
     if type(cam.get("rotate180", False)) is not bool:
@@ -62,8 +120,6 @@ class Engine:
     def __init__(self, config):
         self.cam = config["camera"]
         self.stereo = self.cam["mode"] == "stereo"
-        self.width = self.cam["width"] // (2 if self.stereo else 1)
-        self.height = self.cam["height"]
         self.mode = config["depth"]["engine"]
         self.backend = "off"
         self.lib = lib = c.CDLL("./camera.so")
@@ -71,21 +127,19 @@ class Engine:
                        for t in (np.uint8, np.float32, np.uint16)]
         lib.snap.argtypes = [c.c_char_p, c.c_int, c.c_int, c.c_int, c.c_int,
                              u8, c.c_uint, c.POINTER(c.c_longlong)]
-        lib.load_frame.argtypes = [u8, c.c_int, c.c_int, c.c_int, c.c_int]
+        lib.load_frame.argtypes = [u8, c.c_int, c.c_int, c.c_int, c.c_double, c.c_double, c.c_double]
         lib.resize_left.argtypes = [fp]
         lib.stereo_frame.argtypes = [c.c_int]
         lib.fusion_frame.argtypes = [fp, c.c_int, fp]
         lib.relative_map.argtypes = [fp, c.c_int, u16, c.c_int, c.c_int]
-        lib.thumbnail.argtypes = [fp, u8, c.c_int]
+        lib.thumbnail.argtypes = [fp, u8, c.c_int, c.c_int, c.c_int]
         self.buf = np.empty(24 << 20, np.uint8)
         self.rgb = np.empty((518, 518, 3), np.float32)
         self.thumb = np.empty(128 << 10, np.uint8)
-        self.z = np.empty((self.height, self.width), np.float32)
-        self.values = np.empty(self.z.shape, '<u2')
+        self.z = None
         self.worker = ThreadPoolExecutor(1, thread_name_prefix="stereo")
         if self.stereo:
-            fit = json.loads(Path("fit.json").read_text())
-            self.intrinsics = [fit["focal_left_and_right_minus_left_px"][0], *fit["principal_left_xy_px"]]
+            self.fit = json.loads(Path("fit.json").read_text())
 
     def initialize(self):
         if self.mode == "off":
@@ -105,29 +159,30 @@ class Engine:
             logging.exception("Inference unavailable, photo only")
             self.backend = "off"
 
-    def shoot(self):
+    def shoot(self, fmt):
         start = time.perf_counter()
         cam, stamp = self.cam, c.c_longlong()
-        n = self.lib.snap(cam["device"].encode(), cam["width"], self.height, cam["fps"],
+        width, height = fmt.view
+        n = self.lib.snap(cam["device"].encode(), fmt.width, height, cam["fps"],
                           cam["warmup"], self.buf, self.buf.size, c.byref(stamp))
         if n < 1:
             raise OSError("Camera unavailable")
         capture = elapsed(start)
-        if self.lib.load_frame(self.buf, n, cam["width"], self.height, self.stereo):
+        if self.lib.load_frame(self.buf, n, *fmt):
             raise OSError("Invalid MJPEG frame")
-        meta = dict(time=stamp.value, width=self.width, height=self.height, stereo=self.stereo,
+        meta = dict(time=stamp.value, width=width, height=height, stereo=fmt.stereo,
                     kind="photo", capture=capture, decode=round(elapsed(start)-capture, 1),
                     engine=self.backend, points=0, compute=0)
         photo = self.buf[:n].tobytes()
         meta["local"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(stamp.value / 1000))
         if self.lib.resize_left(self.rgb):
             raise OSError("Image preprocessing failed")
-        size = self.lib.thumbnail(self.rgb, self.thumb, self.thumb.size)
+        size = self.lib.thumbnail(self.rgb, self.thumb, self.thumb.size, width, height)
         preview = self.thumb[:size].tobytes() if size > 0 else photo
         depth = None
         if self.backend != "off":
             try:
-                depth = self.measure(meta)
+                depth = self.measure(meta, fmt)
             except Exception:
                 logging.exception("Depth failed, keeping original")
                 meta["kind"] = "photo"
@@ -137,10 +192,14 @@ class Engine:
         meta["total"] = elapsed(start)
         return meta, photo, depth, preview
 
-    def measure(self, meta):
+    def measure(self, meta, fmt):
         start = time.perf_counter()
         lib = self.lib
-        stereo = self.worker.submit(lib.stereo_frame, 0) if self.stereo else None
+        width, height = fmt.view
+        if self.z is None or self.z.shape != (height, width):
+            self.z = np.empty((height, width), np.float32)
+            self.values = np.empty(self.z.shape, '<u2')
+        stereo = self.worker.submit(lib.stereo_frame, 0) if fmt.stereo else None
         try:
             y = self.model.decode(self.model.run(self.model.encode(self.rgb)))
             pred = np.ascontiguousarray(y.squeeze(), np.float32)
@@ -151,10 +210,10 @@ class Engine:
             matched = stereo is not None and stereo.result() == 0
         if (matched and lib.fusion_frame(pred, 518, self.z) == 0 and
                 np.isfinite(self.z).all() and self.z.min() > 0 and self.z.max() < 65.535):
-            meta.update(kind="metric", points=lib.accepted_count(), intrinsics=self.intrinsics)
+            meta.update(kind="metric", points=lib.accepted_count(), intrinsics=fmt.intrinsics(self.fit))
             np.rint(self.z * 1000, out=self.z)
             np.copyto(self.values, self.z, casting="unsafe")
-        elif not lib.relative_map(pred, 518, self.values, self.width, self.height):
+        elif not lib.relative_map(pred, 518, self.values, width, height):
             meta["kind"] = "relative"
         else:
             return None

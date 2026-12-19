@@ -348,7 +348,7 @@ void refineCompactSurfaces(const Mat1f &level, const std::vector<Sample> &sample
 }
 } // namespace
 
-void fuse(const Mat1f &relative, const Anchors &a, Result &result) {
+void fuse(const Mat1f &relative, const Anchors &a, Result &result, Size output) {
     std::vector<float> values(relative.begin(), relative.end());
     double lo = percentile(values, .0005), hi = percentile(values, .9995);
     Mat1f level(relative.size()), model(relative.size());
@@ -387,6 +387,6 @@ void fuse(const Mat1f &relative, const Anchors &a, Result &result) {
         refineCompactSurfaces(level, samples, model);
     }
     exp(model, model);
-    resize(model, result.z, {1520, 1520}, 0, 0, INTER_LINEAR);
+    resize(model, result.z, output, 0, 0, INTER_LINEAR);
 }
 } // namespace click

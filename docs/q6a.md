@@ -1,8 +1,8 @@
 # Q6A 双目深度实测
 
-[真机采集测试与复测步骤](CAPTURE.md) 使用 V4L2 读取 3040 × 1520 MJPEG 双目帧，可独立验证相机和解码速度。
+[真机采集测试与复测步骤](capture.md) 使用 V4L2 读取 3040 × 1520 MJPEG 双目帧，可独立验证相机和解码速度。
 
-**新实验**　[GPU 稀疏匹配与 NPU 并行](SPARSE.md) 已在板端 `~/clickcamera-q6a/sparse-test` 跑通，三组图中位耗时 115–124 ms。下文记录早期 SGBM 基线和 GPU 单项测试。
+**新实验**　[GPU 稀疏匹配与 NPU 并行](sparse.md) 已在板端 `~/clickcamera-q6a/sparse-test` 跑通，三组图中位耗时 115–124 ms。下文记录早期 SGBM 基线和 GPU 单项测试。
 
 Radxa Dragon Q6A，QCS6490，Ubuntu 24.04.5 arm64，内核 7.0.11-7-qcom。使用普通用户的 FastRPC 和 Mesa Turnip。测试文件位于板上 `~/clickcamera-q6a`，不需要 sudo、系统安装或后台服务。现有 Win32 应用默认参数不变。
 
@@ -31,13 +31,13 @@ taskset -c 4-7 ./run.sh depth --grid 380 --runs 5 --output results reference.jpg
 | 调整注意力输入，纯 HTP | 87 ms | 20 次，P95 89 ms，含预热共 21 个 QNN 内核，0 个 CPU 内核，pure.log |
 | 同上，载入编译缓存 | 83 ms | 10 次，初始化 0.37 秒，cache.log |
 
-高通原版 W8A16 DLC 在 V68 上拒绝一个要求 V73 的 MatMul。通用量化 ONNX 可以回退到 CPU。[v68.py](v68.py) 对 24 个动态注意力 MatMul 的右操作数插入 uint8 量化和反量化节点，量化步长按原范围换算，保留其余精度和权重。修改只适用于所测模型。两侧都改的实验在 100 秒内未完成初始化，不采用。
+高通原版 W8A16 DLC 在 V68 上拒绝一个要求 V73 的 MatMul。通用量化 ONNX 可以回退到 CPU。[v68.py](../native/q6a/v68.py) 对 24 个动态注意力 MatMul 的右操作数插入 uint8 量化和反量化节点，量化步长按原范围换算，保留其余精度和权重。修改只适用于所测模型。两侧都改的实验在 100 秒内未完成初始化，不采用。
 
-[qnn.py](qnn.py) 的 rhs 路径禁止 CPU 回退，并通过 ORT profiler 统计实际执行内核。纯 HTP 指模型图的算子放置，输入准备、SIFT、SGBM 和融合仍在 CPU。模型编译首次约 18–20 秒。按 [ONNX Runtime QNN 文档](https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html) 缓存上下文后，复测初始化约 0.28–0.38 秒。更换板型、SDK、模型或量化参数后请重新生成对应的 rhs_ctx.onnx。
+[qnn.py](../native/q6a/qnn.py) 的 rhs 路径禁止 CPU 回退，并通过 ORT profiler 统计实际执行内核。纯 HTP 指模型图的算子放置，输入准备、SIFT、SGBM 和融合仍在 CPU。模型编译首次约 18–20 秒。按 [ONNX Runtime QNN 文档](https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html) 缓存上下文后，复测初始化约 0.28–0.38 秒。更换板型、SDK、模型或量化参数后请重新生成对应的 rhs_ctx.onnx。
 
 ## 从已解码图片到浮点深度图
 
-[probe.cpp](probe.cpp) 复用项目 C++ 匹配与融合。[pipeline.py](pipeline.py) 用 Python 调度 ONNX Runtime，C++ 双目匹配与 HTP 推理并行。耗时包含缩放、输入输出转换、双目计算和融合，排除模型启动、解码、着色、存盘、相机采集和显示。每图预热一次，760 和普通 380 各测三次，固定大核 380 测五次，表中为中位数。
+[probe.cpp](../native/q6a/probe.cpp) 复用项目 C++ 匹配与融合。[pipeline.py](../native/q6a/pipeline.py) 用 Python 调度 ONNX Runtime，C++ 双目匹配与 HTP 推理并行。耗时包含缩放、输入输出转换、双目计算和融合，排除模型启动、解码、着色、存盘、相机采集和显示。每图预热一次，760 和普通 380 各测三次，固定大核 380 测五次，表中为中位数。
 
 | 图片 | 760 ms | 380 ms | 380 固定 CPU 4–7，ms | 760 差异 P95 | 380 差异 P95 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -47,11 +47,11 @@ taskset -c 4-7 ./run.sh depth --grid 380 --runs 5 --output results reference.jpg
 
 差异按相同照片、原始浮点 CPU 模型和 760 网格的 Z 作参照，对整幅图逐像素计算绝对差。表内差异取未绑定大核的对照测试，不代表实际测距误差。局部极值可达约 54 cm。380 网格降低 SGBM 图像尺寸与视差范围，映回 760 坐标后再融合。256 网格实测约 637–784 ms，瓷砖图差异 P95 增到 21.7 cm。建议保留 760 作为质量基准，优先用 380 固定大核验证交互延迟。
 
-查看[早期测试日志](../../results/q6a/baseline)与[三方案对比](../../results/README.md)。[compare.py](compare.py) 用相同色标输出每个场景的对照 PNG 与毫米图。运行 `python native/q6a/compare.py native/build/q6-results`，输入文件命名为 `760-场景名-cpu.npy` 和 `网格-场景名-z.npy`，需从板端复测生成。
+查看[早期测试日志](../results/q6a/baseline)与[三方案对比](results.md)。[compare.py](../native/q6a/compare.py) 用相同色标输出每个场景的对照 PNG 与毫米图。运行 `python native/q6a/compare.py native/build/q6-results`，输入文件命名为 `760-场景名-cpu.npy` 和 `网格-场景名-z.npy`，需从板端复测生成。
 
 ## GPU 范围
 
-ncnn 1.0.20261020 的 Vulkan 整图推理及分段测试均出现 vkWaitForFences -4，未获得可用深度。Vulkan ICD 限为 freedreno，独立 [计算着色器](cost.comp) 和 [驱动程序](cost.cpp) 还检查集成 Adreno 设备，排除 llvmpipe。
+ncnn 1.0.20261020 的 Vulkan 整图推理及分段测试均出现 vkWaitForFences -4，未获得可用深度。Vulkan ICD 限为 freedreno，独立 [计算着色器](../native/q6a/cost.comp) 和 [驱动程序](../native/q6a/cost.cpp) 还检查集成 Adreno 设备，排除 llvmpipe。
 
 实际参考图校正至 380 × 380，在 5 × 5 Census 描述子上搜索 11–282 像素视差，选最小汉明距离。11 次热运行的中位数为四大核 CPU 7.42 ms、GPU 3.30 ms，144400 个结果完全一致。计时包括 GPU 提交与等待，输入已在缓冲区内。没有计算描述子、双向校验或半全局代价聚合，未接入深度主流程。不能把这项速度用于估计完整 SGBM。
 

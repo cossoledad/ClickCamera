@@ -1,4 +1,4 @@
-# Ubuntu aarch64, CPython 3.12. See station/README.md for offline installation.
+# Ubuntu aarch64, CPython 3.12. See docs/station.md for offline installation.
 aioice==0.15.1 --hash=sha256:f1830fde71051f2cd91405c8a306a263be55967c65da248495380f53c56aca55
 aiortc==1.17.2 --hash=sha256:905a300c98cd03b3f4c3996c8f00a1c0311df552a060a3caf08b87f935ecaa22
 av==19.1.0 --hash=sha256:b12898d1d6179ebd544e9b10b857396f9656cb654c3c2ae0056772c06c10ddf0

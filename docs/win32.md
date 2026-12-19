@@ -1,6 +1,6 @@
 # ClickCamera · Win32 双目深度
 
-Radxa Dragon Q6A 的独立验证、板端复测命令与实测延迟见 [Q6A NPU / GPU 验证](q6a/README.md)。
+Radxa Dragon Q6A 的独立验证、板端复测命令与实测延迟见 [Q6A NPU / GPU 验证](q6a.md)。
 
 按下方步骤构建后运行 `native/build/Release/ClickCamera.exe`，保持同目录下的 DLL、ONNX 模型和 fit.json 不变。模型在后台加载一次，后续每张图独立估算。原生程序和测速工具均可离线运行，无需 Python 或浏览器。[界面截图与测试数据](../results/win32)
 
@@ -50,8 +50,8 @@ Ryzen 9 9950X，MSVC x64 Release，CPU 推理，启用 AVX2。三张图各预热
 
 ## 接入 C++ 的工作量
 
-[depth.hpp](depth.hpp) 提供复用接口。创建一次 `click::Engine engine(click::executableDir())`，逐帧传入 BGR8 双目图并调用 `engine.run(pair)`。返回结果含以米为单位的 Z、彩色图、匹配比例和分段耗时。单个实例复用输入缓冲区，按顺序调用。实时接入可用单个工作线程只取最新帧，避免旧帧累积。
+[depth.hpp](../native/depth.hpp) 提供复用接口。创建一次 `click::Engine engine(click::executableDir())`，逐帧传入 BGR8 双目图并调用 `engine.run(pair)`。返回结果含以米为单位的 Z、彩色图、匹配比例和分段耗时。单个实例复用输入缓冲区，按顺序调用。实时接入可用单个工作线程只取最新帧，避免旧帧累积。
 
-[stereo.cpp](stereo.cpp) 负责校正、垂直误差拟合、双向 SGBM 和匹配筛选。[depth.cpp](depth.cpp) 并行运行 518 × 518 的模型推理和双目匹配。[fusion.cpp](fusion.cpp) 用单调曲线将相对深度换算为米，在位置及相对深度相近的点之间平滑残差。没有固定距离补偿。
+[stereo.cpp](../native/stereo.cpp) 负责校正、垂直误差拟合、双向 SGBM 和匹配筛选。[depth.cpp](../native/depth.cpp) 并行运行 518 × 518 的模型推理和双目匹配。[fusion.cpp](../native/fusion.cpp) 用单调曲线将相对深度换算为米，在位置及相对深度相近的点之间平滑残差。没有固定距离补偿。
 
-[fast.cpp](fast.cpp) 复用固定版本的 OpenCV 三向匹配内核，保留原有搜索范围、四条带和重叠宽度。每个方向分两组调度，运行时检查 AVX2。用 `-DFAST_SGBM=OFF` 可只用 OpenCV 公共接口。更换 OpenCV 版本时应复核内核和内部缓冲区接口。当前耗时集中在匹配和模型，单独优化界面或融合对帧率影响较小。
+[fast.cpp](../native/fast.cpp) 复用固定版本的 OpenCV 三向匹配内核，保留原有搜索范围、四条带和重叠宽度。每个方向分两组调度，运行时检查 AVX2。用 `-DFAST_SGBM=OFF` 可只用 OpenCV 公共接口。更换 OpenCV 版本时应复核内核和内部缓冲区接口。当前耗时集中在匹配和模型，单独优化界面或融合对帧率影响较小。

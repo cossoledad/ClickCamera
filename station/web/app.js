@@ -64,7 +64,7 @@ function action(box,text,label,fn) {
 $("closeBtn").onclick=()=>$("dialog").close();
 $("settingsBtn").onclick=()=>{
   const box=modal("设置"),dl=document.createElement("dl");box.append(dl);
-  info(dl,[["设备",state.name],["输入",state.mode==="mono"?"单目":"左右双目"],["分辨率",state.size.join(" × ")],
+  info(dl,[["设备",state.name],["拍照",$("spec").selectedOptions[0].text],["实时采集",$("liveFormat").selectedOptions[0].text],
     ["推理",state.model==="off"?"仅拍照":state.model],["历史上限",state.limit+" 张"]]);
   const rotate=document.createElement("button");
   rotate.className="rotate";
@@ -96,11 +96,38 @@ $("download").onclick=()=>{
 };
 function controls(){
   $("shoot").disabled=busy||!state?.ready||!state?.online||state?.busy;
+  $("spec").disabled=busy||state?.formats.length===1;
   $("shoot").classList.toggle("busy",busy);
   $("shoot").querySelector("span").textContent=busy?"拍摄中…":"拍摄照片";
   $("download").disabled=$("expandBtn").disabled=!shot;
   buttons.forEach((b,i)=>{b.disabled=!shot||(i>0&&!values)});
 }
+function formatLabel(){
+  const f=state.formats.find(f=>f.key===$("spec").value);
+  $("mode").textContent="MJPEG";
+  const [width,height]=f.key.split("x").map(Number);
+  const aspect=shot?shot.width/shot.height:width/height/(f.stereo?2:1);
+  $("empty").style.aspectRatio=aspect;
+  $("app").classList.toggle("wide",aspect>1.35);
+}
+function populateFormats(s){
+  for(const select of [$("spec"),$("liveFormat")]){
+    const signature=s.formats.map(f=>f.key).join();
+    if(select.dataset.formats!==signature){
+      select.replaceChildren();
+      select.dataset.formats=signature;
+      for(const f of s.formats){
+        const label=(f.stereo?"双目":"单目")+" "+f.key.replace("x"," × ")+(f.key==="3840x1080"&&f.stereo?" · 推荐":"");
+        select.add(new Option(label,f.key));
+      }
+      select.value=s.defaultFormat;
+    }
+  }
+  if(!$("liveFormat").disabled)$("liveFormat").value=s.liveFormat;
+  $("liveFormat").hidden=s.formats.length===1;
+  formatLabel();
+}
+$("spec").onchange=formatLabel;
 function reset(){
   generation++; shot=values=source=null;right=false;
   $("recent").replaceChildren();$("recent").dataset.ids="";
@@ -140,14 +167,13 @@ async function refresh(initial=false){
     state=s;
     if(localStorage.getItem("rotate")===null)flipped=!!s.rotate180;
     $("pair").hidden=true; $("app").hidden=false;
-    $("name").textContent=s.name;$("mode").textContent=s.mode==="mono"?"单目":"双目";
-    $("spec").textContent=s.size.join(" × ")+"  ·  MJPEG";
+    $("name").textContent=s.name;populateFormats(s);
     $("status").textContent=!s.ready?"启动中":!s.online?"离线":s.busy?"忙碌":"在线";
     $("status").classList.toggle("live",s.ready&&s.online);
     if(!busy&&!$("still").hidden&&(initial||!shot||!s.shots.some(m=>m.id===shot.id))){
       if(s.shots.length)await show(s.shots[0]);else reset();
     }
-    historyList();controls();
+    historyList();controls();formatLabel();
   }catch(e){
     if(e.status!==401){
       $("status").textContent="连接中断";$("status").classList.remove("live");
@@ -160,7 +186,7 @@ $("shoot").onclick=async()=>{
   if(busy)return;
   busy=true;controls();
   try{
-    const m=await api("/api/capture","");
+    const m=await api("/api/capture",JSON.stringify({format:$("spec").value}));
     state.shots=[m,...state.shots].slice(0,state.limit);
     await show(m);$("recent").scrollTop=0;
   } catch(e) {
@@ -211,7 +237,7 @@ async function show(m){
     if(m.kind==="metric")rows.push(["双目支持点",m.points.toLocaleString()]);
     info($("stats"),rows);
     x=Math.floor(m.width/2);y=Math.floor(m.height/2);split=50;
-    controls();change(values?tab:"photo");historyList();fit();
+    controls();change(values?tab:"photo");historyList();formatLabel();fit();
   }catch(err){
     if(ticket===generation)toast("照片加载失败，请重新拍摄或检查连接");
   }

@@ -75,6 +75,19 @@ if [[ -n "$previous" && -f "$release/live.py" && ! -f "$previous/live.py" ]]; th
         s/^(history[[:space:]]*=[[:space:]]*)6([[:space:]#]|$)/\120\2/
     }' "$next"
 fi
+# Only migrate the former fixed stereo preset once. Preserve custom mono inputs.
+if [[ ${1:-install} == install && -n "$previous" ]] && ! grep -q '^FORMATS =' "$previous/engine.py"; then
+    python3 - "$next" <<'PY'
+import pathlib, re, sys, tomllib
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+cam = tomllib.loads(text)["camera"]
+if (cam["mode"], cam["width"], cam["height"]) == ("stereo", 3040, 1520):
+    for name, value in (("width", 3840), ("height", 1080)):
+        text = re.sub(rf"(?m)^([ \t]*{name}[ \t]*=[ \t]*)\d+", rf"\g<1>{value}", text, count=1)
+    path.write_text(text)
+PY
+fi
 if [[ ${1:-install} == rollback && -f "$base/previous.toml" ]]; then
     cp "$base/previous.toml" "$next"
 fi

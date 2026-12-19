@@ -20,10 +20,11 @@ Anchors sparse(const cv::Mat3b &pair, const Geometry &camera, double &dispatchMs
                        {{"DESCRIBE.spv", 2 * D * D}, {"SEARCH.spv", Q * Q}, {"REFINE.spv", Q * Q}});
     auto &frame = *static_cast<Frame *>(gpu.data());
     cv::Mat1b gray;
+    const int width = pair.cols / 2;
     cv::cvtColor(pair, gray, cv::COLOR_BGR2GRAY);
     for (int eye = 0; eye < 2; eye++) {
         cv::Mat1b warped, output(W, W, frame.images[eye]);
-        cv::warpPerspective(gray.colRange(eye * 1520, eye * 1520 + 1520), warped,
+        cv::warpPerspective(gray.colRange(eye * width, (eye + 1) * width), warped,
                             eye ? camera.right : camera.left, {W, W});
         cv::GaussianBlur(warped, output, {3, 3}, 0.8);
     }
@@ -53,7 +54,8 @@ Anchors sparse(const cv::Mat3b &pair, const Geometry &camera, double &dispatchMs
             auto p = inv * cv::Vec3d(i * 4, j * 4, 1);
             if (p[2] <= 0)
                 continue;
-            int x = cvRound(.5 * p[0] / p[2]), y = cvRound(.5 * p[1] / p[2]);
+            int x = cvRound((double(W) / width) * p[0] / p[2]);
+            int y = cvRound((double(W) / pair.rows) * p[1] / p[2]);
             if (x < 0 || y < 0 || x >= W || y >= W)
                 continue;
             a.depth(y, x) = float(.5 * camera.focal * camera.baseline * p[2] / d);

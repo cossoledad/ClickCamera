@@ -86,10 +86,11 @@ extern "C" int inspect_pair(const unsigned char *jpeg, int size, unsigned char *
     return int(out.size());
 } catch (const std::exception &) { return -1; }
 
-extern "C" int thumbnail(float *rgb, unsigned char *dst, int capacity) try {
+extern "C" int thumbnail(float *rgb, unsigned char *dst, int capacity, int width, int height) try {
     cv::Mat small, image;
+    double scale = 160. / std::max(width, height);
     cv::resize(cv::Mat3f(518, 518, reinterpret_cast<cv::Vec3f *>(rgb)), small,
-               {160, 160}, 0, 0, cv::INTER_LINEAR);
+               {std::max(1, cvRound(width * scale)), std::max(1, cvRound(height * scale))}, 0, 0, cv::INTER_LINEAR);
     small.convertTo(image, CV_8U, 255);
     cv::cvtColor(image, image, cv::COLOR_RGB2BGR);
     std::vector<unsigned char> jpg;

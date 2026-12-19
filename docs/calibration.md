@@ -10,7 +10,7 @@
 
 程序使用原来的 [scene/fit.json](../scene/fit.json)，从 JPEG 重新检测并用全分辨率 SB 方法复检失败帧。对每个独立姿态使用 54 个角点，以稳健最小二乘估计常数项、右图横纵坐标和视差四个系数。两组互验时，先划分批次，再在训练批次内去重。报告中每对误差数字依次为中位数和第 95 百分位，单位为单眼原图像素。已知距离组只记录原几何估计供核对。
 
-结果包含 `report.json` 和 `fit.candidate.json`。审核后才将候选文件复制到 [station/fit.json](../station/fit.json) 并重新部署。双目站使用自己的配置文件，保留 Win32 和原有实验的默认几何。换镜头、对焦或重新装配后需复核。[首轮实拍结果](Q6A.md)
+结果包含 `report.json` 和 `fit.candidate.json`。审核后才将候选文件复制到 [station/fit.json](../station/fit.json) 并重新部署。双目站使用自己的配置文件，保留 Win32 和原有实验的默认几何。换镜头、对焦或重新装配后需复核。[首轮实拍结果](calibration-results.md)
 
 ## 一个人完成采集
 

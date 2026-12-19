@@ -9,6 +9,7 @@ import threading
 import time
 
 import numpy as np
+from engine import default_format
 from recording import Stream
 
 try:
@@ -24,11 +25,23 @@ class Preview:
         self.station = station
         self.cv = threading.Condition()
         self.running = False
+        self.fmt = default_format(station.engine.cam)
         self.latest = None
+        self.original = None
         self.until = 0
         self.full_until = 0
+        self.decode_until = 0
+        self.original_until = 0
 
-    def read(self, after, full):
+    def select(self, fmt):
+        # Switching the shared source does not start an idle camera.
+        with self.cv:
+            if self.fmt != fmt:
+                self.fmt = fmt
+                self.latest = self.original = None
+                self.cv.notify_all()
+
+    def read(self, after, full, raw=False):
         """Slow consumers skip frames. No queue can accumulate behind an encoder."""
         deadline = time.monotonic() + 4
         with self.cv:
@@ -37,13 +50,18 @@ class Preview:
                 if now >= deadline:
                     raise TimeoutError("No camera frame")
                 self.until = now + .8
+                if raw:
+                    self.original_until = self.until
+                else:
+                    self.decode_until = self.until
                 if full:
                     self.full_until = self.until
                 if not self.running:
                     self.running = True
                     threading.Thread(target=self._produce, daemon=True, name="preview").start()
-                if self.latest and self.latest[0] > after and now - self.latest[0] < .25:
-                    return self.latest
+                frame = self.original if raw else self.latest
+                if frame and frame[0] > after and now - frame[0] < .25:
+                    return frame
                 self.cv.wait(.25)
 
     def _produce(self):
@@ -66,35 +84,48 @@ class Preview:
         finally:
             with self.cv:
                 self.running = False
-                self.latest = None
+                self.latest = self.original = None
                 self.cv.notify_all()
 
     def _stream(self):
         e = self.station.engine
         cam = e.cam
         fps = cam.get("live_fps", 30 if e.stereo else cam["fps"])
-        scale = min(.5, 640/max(e.width, e.height))
-        w, h = (max(2, int(dim * scale)//2*2) for dim in (e.width, e.height))
+        fmt = self.fmt
+        scale = min(.5, 640/max(fmt.view))
+        w, h = (max(2, round(dim * scale / 2)*2) for dim in fmt.view)
         decode = e.lib.live_bgr
         decode.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_void_p, c.c_int, c.c_int]
-        with Stream(e, fps) as stream:
+        with Stream(e, fps, fmt) as stream:
             last = 0
-            while not self.station.gate.locked() and time.monotonic() < self.until:
+            while self.fmt == fmt and not self.station.gate.locked() and time.monotonic() < self.until:
                 _, _, jpg = stream.next()
                 stamp = time.monotonic()
-                if not jpg or (stamp > self.full_until and stamp-last < .075):
+                if not jpg:
+                    continue
+                if stamp < self.original_until:
+                    with self.cv:
+                        if self.fmt != fmt:
+                            break
+                        self.original = stamp, bytes(jpg)
+                        self.cv.notify_all()
+                if stamp > self.decode_until or (stamp > self.full_until and stamp-last < .075):
                     continue
                 image = np.empty((h, w, 3), np.uint8)
-                if decode(e.buf.ctypes.data, len(jpg), int(e.stereo), image.ctypes.data, w, h):
+                if decode(e.buf.ctypes.data, len(jpg), int(fmt.stereo), image.ctypes.data, w, h):
                     continue
                 last = stamp
                 with self.cv:
+                    if self.fmt != fmt:
+                        break
                     self.latest = stamp, image
                     self.cv.notify_all()
 
-    def jpeg(self):
+    def jpeg(self, raw=False):
         # HTTP fallback is client paced, with one outstanding request per viewer.
-        _, image = self.read(time.monotonic(), False)
+        _, image = self.read(time.monotonic(), False, raw)
+        if raw:
+            return image
         buf = np.empty(512*1024, np.uint8)
         encode = self.station.engine.lib.live_jpeg
         encode.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_void_p, c.c_int]

@@ -7,7 +7,7 @@
 namespace {
 enum class Pattern { Wall, Surface, Edge, Isolated };
 
-cv::Mat1f run(Pattern pattern) {
+cv::Mat1f run(Pattern pattern, cv::Size size = {}) {
     constexpr int side = 760;
     cv::Mat1f level(side, side);
     click::Anchors matches{cv::Mat1f(side, side, 0.f), cv::Mat1f(side, side, 0.f), 4};
@@ -27,12 +27,18 @@ cv::Mat1f run(Pattern pattern) {
         }
     }
     click::Result result;
-    click::fuse(level, matches, result);
+    if (size.empty()) click::fuse(level, matches, result);
+    else click::fuse(level, matches, result, size);
     return result.z;
 }
 }
 
 int main() {
+    for (cv::Size size : {cv::Size(1920, 1080), cv::Size(640, 480)}) {
+        auto z = run(Pattern::Surface, size);
+        if (z.size() != size || std::abs(z(size.height / 2, size.width * 200 / 760) - 2.2f) > .1f)
+            return 1;
+    }
     for (Pattern pattern : {Pattern::Wall, Pattern::Surface, Pattern::Edge, Pattern::Isolated}) {
         auto z = run(pattern);
         float target = pattern == Pattern::Surface ? 2.2f : 4.f * std::exp(-.2f);

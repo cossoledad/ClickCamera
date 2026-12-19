@@ -44,5 +44,5 @@ struct Anchors {
     int spacing = 1; // Sparse points have already passed an explicit neighbour check.
 };
 Anchors stereo(const cv::Mat3b &left, const cv::Mat3b &right, const Geometry &camera, int grid = 760);
-void fuse(const cv::Mat1f &relative, const Anchors &matches, Result &result);
+void fuse(const cv::Mat1f &relative, const Anchors &matches, Result &result, cv::Size output = {1520, 1520});
 } // namespace click

@@ -3,6 +3,17 @@
 // stats calls and fallback responses when the tab is hidden or closed.
 let viewing=false, session, epoch=0, retry, objectURL;
 const video=$("feed"), fallback=$("fallback");
+function screenSize(w,h){
+  if(!w||!h)return;
+  $("screen").style.aspectRatio=w+" / "+h;
+  $("liveBox").style.setProperty("--ratio",w/h);
+}
+function sourceSize(){
+  const f=state.formats.find(f=>f.key===$("liveFormat").value);
+  const [w,h]=f.key.split("x").map(Number);
+  screenSize(w/(f.stereo&&$("quality").value!=="raw"?2:1),h);
+}
+video.onresize=()=>screenSize(video.videoWidth,video.videoHeight);
 function orientLive(){
   for(const el of [video,fallback])el.classList.toggle("flipped",flipped);
 }
@@ -72,7 +83,7 @@ async function fallbackLoop(s){
   try{
     while(active(s)){
       const tick=performance.now();
-      const blob=await post(s,"frame");
+      const blob=await post(s,"frame",{raw:s.raw});
       if(!active(s))return;
       const old=objectURL;
       objectURL=URL.createObjectURL(blob);
@@ -80,15 +91,16 @@ async function fallbackLoop(s){
       if(old)URL.revokeObjectURL(old);
       await fallback.decode();
       if(!active(s))return;
-      liveLabel("实时 · 兼容",true);
+      screenSize(fallback.naturalWidth,fallback.naturalHeight);
+      liveLabel(s.raw?"实时 · 原图":"实时 · 兼容",true);
       count++;
       const t=performance.now();
       if(t-start>1500){
-        $("fps").textContent=Math.round(count*1000/(t-start))+" FPS";
+        $("fps").textContent=fallback.naturalWidth+" × "+fallback.naturalHeight+" · "+Math.round(count*1000/(t-start))+" FPS";
         start=t;count=0;
       }
       // A slow connection never has a backlog of old JPEGs.
-      await new Promise(resolve=>setTimeout(resolve,Math.max(0,125-(t-tick))));
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,(s.raw?33:125)-(t-tick))));
     }
   }catch{
     if(!active(s))return;
@@ -130,11 +142,11 @@ async function connect(compat=false){
   const s=session={ticket:epoch,controller:new AbortController(),weakUntil:0};
   orientLive();
   liveLabel("连接中");
-  const mono=state.mode==="mono";
-  $("screen").style.aspectRatio=mono?state.size.join(" / "):"1";
-  const rtc=!compat&&state.rtc&&window.RTCPeerConnection;
+  s.raw=$("quality").value==="raw";
+  sourceSize();
+  const rtc=!s.raw&&!compat&&state.rtc&&window.RTCPeerConnection;
   video.hidden=!rtc;fallback.hidden=!!rtc;
-  $("quality").hidden=!rtc;
+  $("quality").querySelector('[value="low"]').disabled=!state.rtc||!window.RTCPeerConnection;
   if(!rtc)return fallbackLoop(s);
   try{
     const pc=s.pc=new RTCPeerConnection({iceServers:[],bundlePolicy:"max-bundle"});
@@ -173,7 +185,22 @@ $("stillTab").onclick=$("endLive").onclick=()=>{
   if(viewing){stopMonitor();refresh()}
 };
 $("liveZoom").onclick=liveZoom;
+$("liveFormat").onchange=async()=>{
+  const picker=$("liveFormat");
+  picker.disabled=true;
+  try{
+    const updated=await api("/api/live/format",JSON.stringify({format:picker.value}));
+    state.liveFormat=updated.liveFormat;
+    if(viewing)sourceSize();
+  }catch{
+    picker.value=state.liveFormat;
+    toast("分辨率切换失败");
+  }finally{
+    picker.disabled=false;
+  }
+};
 $("quality").onchange=()=>{
+  if(!session?.pc||$("quality").value==="raw"){connect();return}
   if(session?.id)post(session,"ping",{id:session.id,low:$("quality").value==="low"}).catch(()=>{});
 };
 document.addEventListener("keydown",e=>{

@@ -19,7 +19,7 @@ import numpy as np
 
 import server
 from live import Preview
-from engine import validate
+from engine import validate, formats, default_format, select_format, CALIBRATION
 
 
 ROOT = Path(__file__).parent
@@ -29,7 +29,7 @@ def config():
     return tomllib.loads((ROOT / "config.toml").read_text(encoding="utf8"))
 
 
-def fake_shot():
+def fake_shot(fmt):
     z = np.arange(12, dtype="<u2").reshape(3, 4) + 990
     meta = dict(kind="metric", width=4, height=3, total=10, engine="test")
     return meta, b"test", gzip.compress(z.tobytes()), b"small"
@@ -42,6 +42,7 @@ class StationTests(unittest.TestCase):
         opts["server"].update(network="127.0.0.0/8", history=2)
         cls.code = str(secrets.randbelow(90000000)+10000000)
         with (patch.object(server, "Engine") as engine, patch.object(server.Station, "server_bind", cls.bind)):
+            engine.return_value.cam = opts["camera"]
             old = Path.cwd()
             try:
                 os.chdir(ROOT)
@@ -50,7 +51,6 @@ class StationTests(unittest.TestCase):
                 cls.s = server.Station(opts, cls.code+" "+secrets.token_hex(32), temp.name)
             finally:
                 os.chdir(old)
-            engine.return_value.cam = opts["camera"]
             engine.return_value.cam["device"] = str(ROOT)
             engine.return_value.stereo = True
             engine.return_value.backend = "test"
@@ -117,6 +117,44 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.request("/api/live/offer", "[]")[0], 400)
         self.assertEqual(self.request("/api/live/frame", "{}", Origin="http://other.invalid")[0], 403)
         self.assertFalse(self.s.monitor.preview.running)
+
+    def test_formats(self):
+        cam = config()["camera"]
+        self.assertEqual(default_format(cam).key, "3840x1080")
+        stereo = [f for f in formats(cam) if f.stereo]
+        self.assertEqual([f.view for f in stereo], [(1920,1080), (1080,1080), (1520,1520),
+                                                      (1920,1520), (1280,720), (640,480)])
+        self.assertEqual([f.view for f in formats(cam) if not f.stereo],
+                         [(1920,1080), (1280,720), (1280,712), (1920,1072), (640,480), (640,472)])
+        fit = json.loads((ROOT/"fit.json").read_text())
+        f0, x0, y0 = CALIBRATION.intrinsics(fit)
+        for fmt in stereo:
+            f, x, y = fmt.intrinsics(fit)
+            np.testing.assert_allclose([(300-x)/f, (200-y)/f],
+                [(300*fmt.scale+fmt.dx-x0)/f0, (200*fmt.scale+fmt.dy-y0)/f0])
+        mono = dict(cam, mode="mono", width=800, height=600)
+        self.assertEqual([f.key for f in formats(mono)], ["800x600"])
+        with self.assertRaises(ValueError):
+            select_format(mono, "3840x1080")
+
+    def test_format_switch(self):
+        self.assertEqual(self.request("/api/live/format", "{}")[0], 401)
+        self.request("/api/login", self.code)
+        initial = self.s.monitor.preview.fmt
+        self.addCleanup(self.s.monitor.preview.select, initial)
+        for url in ("/api/capture", "/api/live/format"):
+            self.assertEqual(self.request(url, '{"format":"9999x1"}')[0], 400)
+        for fmt in formats(self.s.engine.cam):
+            body = json.dumps({"format": fmt.key})
+            self.assertEqual(self.request("/api/live/format", body)[0], 200)
+            self.assertEqual(self.s.monitor.preview.fmt, fmt)
+            self.assertFalse(self.s.monitor.preview.running)
+            self.assertEqual(self.request("/api/capture", body)[0], 200)
+            self.s.engine.shoot.assert_called_with(fmt)
+        self.assertEqual(self.request("/api/capture", "")[0], 200)
+        self.s.engine.shoot.assert_called_with(initial)
+        self.assertNotEqual(self.s.monitor.preview.fmt, initial)
+        self.request("/api/clear", "")
 
     def test_preview_demand(self):
         preview = Preview(self.s)

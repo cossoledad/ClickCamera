@@ -57,7 +57,7 @@
 <aside>
 <section class="identity">
 <div class="line"><h1 id="name"></h1><span id="mode"></span></div>
-<div id="spec"></div>
+<select id="spec" aria-label="拍照分辨率"></select>
 <div class="shutter"><button id="shoot" class="primary"><svg aria-hidden="true"><use href="#camera"/></svg><span>拍摄照片</span></button></div>
 </section>
 <section id="measurement" class="block">
@@ -77,7 +77,10 @@
 <div id="liveBox">
 <div class="line toolbar"><h2><i id="air"></i><span id="liveStatus">连接中</span></h2><div class="tools"><span id="fps"></span><button class="icon" id="liveZoom" aria-label="放大实时画面"><svg aria-hidden="true"><use href="#expand"/></svg></button></div></div>
 <div id="screen"><video id="feed" autoplay muted playsinline></video><img id="fallback" alt="" hidden><div id="waiting">连接中</div></div>
-<div class="line liveBar"><select id="quality" aria-label="实时画质"><option value="auto">自动画质</option><option value="low">流畅优先</option></select><button id="endLive"><svg aria-hidden="true"><use href="#stop"/></svg>结束监控</button></div>
+<div class="line liveBar">
+<select id="liveFormat" aria-label="视频采集分辨率" title="所有观看端共享采集分辨率"></select>
+<select id="quality" aria-label="实时画质"><option value="auto">自动画质</option><option value="low">流畅优先</option><option value="raw">原始分辨率</option></select>
+<button id="endLive"><svg aria-hidden="true"><use href="#stop"/></svg>结束监控</button></div>
 </div>
 </section>
 </div>

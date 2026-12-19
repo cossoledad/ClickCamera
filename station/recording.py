@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from engine import CALIBRATION
 
 
 def atomic(path, data):
@@ -22,9 +23,10 @@ def atomic(path, data):
 
 
 class Stream:
-    def __init__(self, engine, fps=None):
+    def __init__(self, engine, fps=None, fmt=CALIBRATION):
         self.engine = engine
         self.fps = fps
+        self.fmt = fmt
         lib = self.lib = engine.lib
         lib.burst_open.argtypes = [c.c_char_p, c.c_int, c.c_int, c.c_int]
         lib.burst_open.restype = c.c_void_p
@@ -37,7 +39,7 @@ class Stream:
     def __enter__(self):
         cam = self.engine.cam
         self.handle = self.lib.burst_open(cam["device"].encode(), self.fps or cam["fps"],
-                                          cam["width"], cam["height"])
+                                          self.fmt.width, self.fmt.height)
         if not self.handle:
             raise OSError("Cannot open camera")
         return self
