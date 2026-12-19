@@ -1,8 +1,9 @@
 "use strict";
 // Keep only one local viewer. A generation invalidates pending signalling,
 // stats calls and fallback responses when the tab is hidden or closed.
-let viewing=false, session, epoch=0, retry, objectURL;
+let viewing=false, session, epoch=0, retry;
 const video=$("feed"), fallback=$("fallback");
+const surface=fallback.getContext("2d",{alpha:false});
 function screenSize(w,h){
   if(!w||!h)return;
   $("screen").style.aspectRatio=w+" / "+h;
@@ -38,9 +39,7 @@ function disconnect(){
     session=null;
   }
   video.srcObject=null;
-  fallback.removeAttribute("src");
-  if(objectURL)URL.revokeObjectURL(objectURL);
-  objectURL=null;
+  fallback.width=fallback.height=1;
   $("fps").textContent="";
 }
 function stopMonitor(){
@@ -70,7 +69,7 @@ async function post(s,op,request={}){
   try{
     const r=await fetch("/api/live/"+op,{method:"POST",headers:{"X-ClickCamera":"1"},
       signal:controller.signal,body:JSON.stringify(request)});
-    if(r.status===401){stopMonitor();await refresh()}
+    if(r.status===401)loginRequired();
     if(!r.ok)throw Error("Live request failed");
     return op==="frame"?await r.blob():await r.json();
   }finally{
@@ -79,24 +78,42 @@ async function post(s,op,request={}){
   }
 }
 async function fallbackLoop(s){
-  let start=performance.now(),count=0;
+  let start=performance.now(),count=0,errors=0;
   try{
     while(active(s)){
       const tick=performance.now();
       const blob=await post(s,"frame",{raw:s.raw});
       if(!active(s))return;
-      const old=objectURL;
-      objectURL=URL.createObjectURL(blob);
-      fallback.src=objectURL;
-      if(old)URL.revokeObjectURL(old);
-      await fallback.decode();
-      if(!active(s))return;
-      screenSize(fallback.naturalWidth,fallback.naturalHeight);
-      liveLabel(s.raw?"实时 · 原图":"实时 · 兼容",true);
+      // Decode off screen. Keep the previous complete frame visible until
+      // this one can be drawn, including while the source changes dimensions.
+      let image,url;
+      try{
+        if(window.createImageBitmap)image=await createImageBitmap(blob);
+        else{
+          image=new Image();
+          image.src=url=URL.createObjectURL(blob);
+          await image.decode();
+        }
+        if(!active(s))return;
+        const {width,height}=image;
+        if(fallback.width!==width||fallback.height!==height){
+          fallback.width=width;fallback.height=height;
+          screenSize(width,height);
+        }
+        surface.drawImage(image,0,0);
+        errors=0;
+      }catch(err){
+        if(++errors<3)continue;
+        throw err;
+      }finally{
+        image?.close?.();
+        if(url)URL.revokeObjectURL(url);
+      }
+      if(!$("waiting").hidden)liveLabel(s.raw?"实时 · 原图":"实时 · 兼容",true);
       count++;
       const t=performance.now();
       if(t-start>1500){
-        $("fps").textContent=fallback.naturalWidth+" × "+fallback.naturalHeight+" · "+Math.round(count*1000/(t-start))+" FPS";
+        $("fps").textContent=fallback.width+" × "+fallback.height+" · "+Math.round(count*1000/(t-start))+" FPS";
         start=t;count=0;
       }
       // A slow connection never has a backlog of old JPEGs.
@@ -191,7 +208,7 @@ $("liveFormat").onchange=async()=>{
   try{
     const updated=await api("/api/live/format",JSON.stringify({format:picker.value}));
     state.liveFormat=updated.liveFormat;
-    if(viewing)sourceSize();
+    if(viewing&&!session?.raw)sourceSize();
   }catch{
     picker.value=state.liveFormat;
     toast("分辨率切换失败");

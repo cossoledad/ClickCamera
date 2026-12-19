@@ -1,0 +1,12 @@
+[Unit]
+Description=ClickCamera system account check
+
+[Service]
+User=radxa
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/clickcamera/pam_check.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=8
+LimitCORE=0
+UMask=0077

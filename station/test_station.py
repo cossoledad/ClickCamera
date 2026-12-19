@@ -2,7 +2,8 @@
 import gzip
 import json
 import os
-import secrets
+import base64
+import auth
 import threading
 import tempfile
 import tomllib
@@ -40,7 +41,10 @@ class StationTests(unittest.TestCase):
     def setUpClass(cls):
         opts = config()
         opts["server"].update(network="127.0.0.0/8", history=2)
-        cls.code = str(secrets.randbelow(90000000)+10000000)
+        # Exercise the request handler in isolation from TLS and system PAM.
+        pam = patch("auth.check_password", side_effect=lambda password: password == b"test-only")
+        pam.start()
+        cls.addClassCleanup(pam.stop)
         with (patch.object(server, "Engine") as engine, patch.object(server.Station, "server_bind", cls.bind)):
             engine.return_value.cam = opts["camera"]
             old = Path.cwd()
@@ -48,7 +52,8 @@ class StationTests(unittest.TestCase):
                 os.chdir(ROOT)
                 temp = tempfile.TemporaryDirectory()
                 cls.addClassCleanup(temp.cleanup)
-                cls.s = server.Station(opts, cls.code+" "+secrets.token_hex(32), temp.name)
+                cls.s = server.Station(opts, None, temp.name)
+                cls.s.finish_request = lambda conn, client: server.Handler(conn, client, cls.s)
             finally:
                 os.chdir(old)
             engine.return_value.cam["device"] = str(ROOT)
@@ -65,29 +70,54 @@ class StationTests(unittest.TestCase):
         station.server_address = ("127.0.0.1", 0)
         super(server.Station, station).server_bind()
 
+    def login(self):
+        self.authorization = "Basic "+base64.b64encode(b"radxa:test-only").decode()
+
     def request(self, url, body=None, **headers):
         con = HTTPConnection(*self.s.server_address, timeout=5)
         try:
             con.request("GET" if body is None else "POST", url, body,
-                        {"X-ClickCamera": "1", "Cookie": getattr(self, "cookie", ""), **headers})
+                        {"X-ClickCamera": "1", "Authorization": getattr(self, "authorization", ""), **headers})
             response = con.getresponse()
-            if response.getheader("Set-Cookie"):
-                self.cookie = response.getheader("Set-Cookie").split(";")[0]
+            self.challenge = response.getheader("WWW-Authenticate")
             return response.status, response.read()
         finally:
             con.close()
 
     def test_permissions(self):
-        self.assertEqual(self.request("/api/state")[0], 401)
-        self.assertEqual(self.request("/api/login", "00000000")[0], 403)
-        self.assertEqual(self.request("/api/login", self.code)[0], 200)
+        for url in ["/", "/debug", "/app.js", "/api/state", "/api/shot/abc", "/board.pdf"]:
+            self.assertEqual(self.request(url, Cookie="cc_device=old")[0], 401)
+            self.assertTrue(self.challenge.startswith('Basic realm="ClickCamera"'))
+        for header in ["Basic *", "Basic "+base64.b64encode(b"radxa:wrong").decode(),
+                       "Basic "+base64.b64encode(b"root:test-only").decode()]:
+            self.assertEqual(self.request("/", Authorization=header)[0], 401)
+        self.assertEqual(self.request("/api/login", "00000000")[0], 401)
+        self.login()
+        self.assertEqual(self.request("/")[0], 200)
         self.assertEqual(self.request("/api/capture", "", Origin="http://other.invalid")[0], 403)
         self.assertEqual(self.request("/api/state", Host="other.invalid")[0], 403)
-        self.assertEqual(self.request("/api/logout", "")[0], 200)
-        self.assertEqual(self.request("/api/state")[0], 401)
+        self.assertEqual(self.request("/api/login", "")[0], 404)
+        self.assertEqual(self.request("/api/logout", "")[0], 404)
+
+    def test_pam_cache(self):
+        account = auth.Account()
+        self.login()
+        with patch("auth.check_password", return_value=True) as check:
+            self.assertEqual(account.authorize(self.authorization), 200)
+            self.assertEqual(account.authorize(self.authorization), 200)
+            check.assert_called_once()
+            self.assertEqual(account.authorize(None), 401)
+            account.expires = 0
+            check.side_effect = OSError()
+            self.assertEqual(account.authorize(self.authorization), 503)
+            check.side_effect = None
+            check.return_value = False
+            for _ in range(6):
+                self.assertEqual(account.authorize(self.authorization), 401)
+            self.assertEqual(account.authorize(self.authorization), 429)
 
     def test_capture(self):
-        self.assertEqual(self.request("/api/login", self.code)[0], 200)
+        self.login()
         with self.s.gate:
             self.assertEqual(self.request("/api/capture", "")[0], 409)
         shots = [json.loads(self.request("/api/capture", "")[1]) for _ in range(3)]
@@ -103,7 +133,7 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.request(new+"depth.bin")[0], 404)
 
     def test_history_limit(self):
-        self.request("/api/login", self.code)
+        self.login()
         with patch.object(self.s, "limit", 20):
             ids = [json.loads(self.request("/api/capture", "")[1])["id"] for _ in range(21)]
             state = json.loads(self.request("/api/state")[1])
@@ -113,7 +143,7 @@ class StationTests(unittest.TestCase):
     def test_live_permissions(self):
         self.assertEqual(self.request("/api/live/offer", "{}")[0], 401)
         self.assertEqual(self.request("/api/live/frame", "{}")[0], 401)
-        self.request("/api/login", self.code)
+        self.login()
         self.assertEqual(self.request("/api/live/offer", "[]")[0], 400)
         self.assertEqual(self.request("/api/live/frame", "{}", Origin="http://other.invalid")[0], 403)
         self.assertFalse(self.s.monitor.preview.running)
@@ -139,7 +169,7 @@ class StationTests(unittest.TestCase):
 
     def test_format_switch(self):
         self.assertEqual(self.request("/api/live/format", "{}")[0], 401)
-        self.request("/api/login", self.code)
+        self.login()
         initial = self.s.monitor.preview.fmt
         self.addCleanup(self.s.monitor.preview.select, initial)
         for url in ("/api/capture", "/api/live/format"):
@@ -175,8 +205,8 @@ class StationTests(unittest.TestCase):
         base = "/api/calibration"
         self.assertEqual(self.request(base)[0], 401)
         self.assertEqual(self.request(base+"/start", "{}")[0], 401)
+        self.login()
         self.assertTrue(self.request("/board.pdf")[1].startswith(b"%PDF"))
-        self.request("/api/login", self.code)
         def post(op, **args):
             return self.request(base+"/"+op, json.dumps(args))
         self.assertEqual(post("start", interval=199, count=1, delay=0)[0], 400)

@@ -26,12 +26,6 @@
 <symbol id="play" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M3 1h2v1h2v2h2v1h2v1h2v1h2v2h-2v1h-2v1H9v1H7v2H5v1H3z"/></symbol>
 <symbol id="arrow" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M5 2h2v2h2v2h2v4H9v2H7v2H5v-2h2v-2h2V6H7V4H5z"/></symbol>
 </svg>
-<main id="pair" hidden><form id="login">
-<img src="/iris.svg" width="48" alt=""><h1>ClickCamera</h1>
-<label for="pin">设备访问码</label>
-<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{8}" required maxlength="8" autocomplete="current-password" placeholder="••••••••">
-<button class="primary">连接相机</button><small id="loginError" role="alert"></small>
-</form></main>
 <div id="app" hidden>
 <header><div class="wrap head">
 <div class="brand"><img src="/iris.svg" width="36" alt="">ClickCamera</div>
@@ -76,7 +70,7 @@
 <section class="wrap" id="monitor" hidden>
 <div id="liveBox">
 <div class="line toolbar"><h2><i id="air"></i><span id="liveStatus">连接中</span></h2><div class="tools"><span id="fps"></span><button class="icon" id="liveZoom" aria-label="放大实时画面"><svg aria-hidden="true"><use href="#expand"/></svg></button></div></div>
-<div id="screen"><video id="feed" autoplay muted playsinline></video><img id="fallback" alt="" hidden><div id="waiting">连接中</div></div>
+<div id="screen"><video id="feed" autoplay muted playsinline></video><canvas id="fallback" aria-label="实时画面" hidden></canvas><div id="waiting">连接中</div></div>
 <div class="line liveBar">
 <select id="liveFormat" aria-label="视频采集分辨率" title="所有观看端共享采集分辨率"></select>
 <select id="quality" aria-label="实时画质"><option value="auto">自动画质</option><option value="low">流畅优先</option><option value="raw">原始分辨率</option></select>

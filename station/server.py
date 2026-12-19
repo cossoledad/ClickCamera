@@ -7,18 +7,18 @@ import logging
 import os
 import re
 import secrets
+import ssl
 import socket
 import struct
 import threading
 import time
 import tomllib
 import zlib
-from collections import deque
-from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
+from auth import Account
 from engine import Engine, validate, formats, default_format, select_format
 from recording import Recorder
 from live import Monitor
@@ -44,13 +44,12 @@ def png16(meta, compressed):
 class Station(ThreadingHTTPServer):
     request_queue_size = 24
 
-    def __init__(self, config, credentials, calibration_dir):
+    def __init__(self, config, tls, calibration_dir):
         validate(config)
         opts = config["server"]
         self.net = ipaddress.IPv4Network(opts["network"])
-        self.pin, self.token = credentials.split()
-        if not re.fullmatch(r"[0-9]{8}", self.pin) or len(self.token) < 32:
-            raise ValueError("Invalid pairing file")
+        self.tls = tls
+        self.account = Account()
         self.engine = Engine(config)
         self.limit = opts["history"]
         self.photos = {}
@@ -58,8 +57,6 @@ class Station(ThreadingHTTPServer):
         self.device = threading.Lock()
         self.monitor = Monitor(self)
         self.recorder = Recorder(calibration_dir, self)
-        self.failures = deque()
-        self.attempt_lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(20)
         self.ready = False
         self.static = {"/": ("text/html", "index.html"), "/app.js": ("text/javascript", "app.js"),
@@ -95,6 +92,17 @@ class Station(ThreadingHTTPServer):
         finally:
             self.slots.release()
 
+    def finish_request(self, request, client):
+        # TLS handshakes belong in bounded worker threads, not the accept loop.
+        try:
+            if request.recv(1, socket.MSG_PEEK) != b"\x16":
+                Redirect(request, client, self)
+                return
+            with self.tls.wrap_socket(request, server_side=True) as secure:
+                Handler(secure, client, self)
+        except (ssl.SSLError, ConnectionError, TimeoutError):
+            pass
+
     def prepare(self):
         watchdog = threading.Timer(60, timed_out)
         watchdog.start()
@@ -107,25 +115,18 @@ class Station(ThreadingHTTPServer):
         finally:
             watchdog.cancel()
 
-    def correct(self, pin):
-        with self.attempt_lock:
-            now = time.monotonic()
-            while self.failures and self.failures[0] < now - 60:
-                self.failures.popleft()
-            if len(self.failures) >= 10:
-                return 429
-            if secrets.compare_digest(pin, self.pin.encode()):
-                return 200
-            self.failures.append(now)
-            return 403
 
-
-class Handler(BaseHTTPRequestHandler):
+class Redirect(BaseHTTPRequestHandler):
     server_version = "ClickCamera"
     sys_version = ""
 
     def log_message(self, *args):
         pass
+
+    def end_headers(self):
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        super().end_headers()
 
     def reply(self, status, content, mime="application/json", **headers):
         if not isinstance(content, bytes):
@@ -139,18 +140,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
         for k, v in headers.items():
             self.send_header(k.replace("_", "-"), v)
-        self.end_headers()
         try:
+            self.end_headers()
             self.wfile.write(content)
-        except (BrokenPipeError, ConnectionResetError, TimeoutError):
-            pass
-
-    def authenticated(self):
-        try:
-            cookie = SimpleCookie(self.headers.get("Cookie", "")).get("cc_device")
-            return cookie and secrets.compare_digest(cookie.value.encode(), self.server.token.encode())
-        except CookieError:
-            return False
+        except (ConnectionError, ssl.SSLError, TimeoutError):
+            # Aborting the pending JPEG on stop/visibility change is normal.
+            self.close_connection = True
 
     def valid_host(self):
         host = self.headers.get("Host", "")
@@ -158,16 +153,48 @@ class Handler(BaseHTTPRequestHandler):
         return host in {f"{name}:{self.server.server_port}" for name in names}
 
     def do_GET(self):
-        s = self.server
-        if not self.valid_host():
+        if not self.valid_host() or self.headers.get("Authorization"):
             return self.reply(403, {})
+        path = "/debug" if self.path == "/debug" else "/"
+        self.reply(308, b"", Location="https://"+self.headers["Host"]+path)
+
+    def do_POST(self):
+        self.reply(403, {})
+
+
+class Handler(Redirect):
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        self.close_connection = True
+        if not self.valid_host():
+            self.reply(403, {})
+            return False
+        if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) > 1:
+            self.reply(400, {})
+            return False
+        local_health = (self.command == "GET" and self.path == "/health" and
+                        ipaddress.ip_address(self.client_address[0]).is_loopback)
+        if not local_health:
+            status = self.server.account.authorize(self.headers.get("Authorization"))
+            if status != 200:
+                headers = {401: {"WWW_Authenticate": 'Basic realm="ClickCamera", charset="UTF-8"'},
+                           429: {"Retry_After": "60"}}
+                self.reply(status, {}, **headers.get(status, {}))
+                return False
+        # Reuse TLS for the high-rate JPEG path only after reading the body.
+        return True
+
+    def do_GET(self):
+        s = self.server
         if self.path in s.static:
             mime, content = s.static[self.path]
             return self.reply(200, content, mime)
         if self.path == "/health":
             return self.reply(200 if s.ready else 503, {"ready": s.ready, "service": "clickcamera"})
-        if not self.authenticated():
-            return self.reply(401, {})
         if self.path.startswith("/api/calibration"):
             return self.calibration_get()
         if self.path == "/api/state":
@@ -261,7 +288,9 @@ class Handler(BaseHTTPRequestHandler):
                 monitor.preview.select(fmt)
                 return self.reply(200, {"liveFormat": fmt.key})
             if op == "frame":
-                return self.reply(200, monitor.preview.jpeg(data.get("raw") is True), "image/jpeg")
+                jpeg = monitor.preview.jpeg(data.get("raw") is True)
+                self.close_connection = self.headers.get("Connection", "").lower() == "close"
+                return self.reply(200, jpeg, "image/jpeg")
             return self.reply(200, monitor.command(op, data))
         except (ValueError, KeyError, TypeError):
             return self.reply(400, {})
@@ -273,24 +302,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         s = self.server
-        if (not self.valid_host() or self.headers.get("X-ClickCamera") != "1" or
-                self.headers.get("Origin", "http://"+self.headers["Host"]) != "http://"+self.headers["Host"]):
+        if (self.headers.get("X-ClickCamera") != "1" or
+                self.headers.get("Origin", "https://"+self.headers["Host"]) != "https://"+self.headers["Host"]):
             return self.reply(403, {})
-        if self.path == "/api/login":
-            if self.headers.get("Content-Length") != "8":
-                return self.reply(400, {})
-            code = s.correct(self.rfile.read(8))
-            if code != 200:
-                return self.reply(code, {})
-            return self.reply(200, {}, Set_Cookie=f"cc_device={s.token}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Strict")
-        if not self.authenticated():
-            return self.reply(401, {})
         if self.path.startswith("/api/calibration/"):
             return self.calibration_post()
         if self.path.startswith("/api/live/"):
             return self.live_post()
-        if self.path == "/api/logout":
-            return self.reply(200, {}, Set_Cookie="cc_device=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
         if self.path not in ("/api/capture", "/api/clear"):
             return self.reply(404, {})
         if not s.ready or not s.gate.acquire(False):
@@ -332,11 +350,15 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--key", type=Path, required=True)
+    parser.add_argument("--key", help=argparse.SUPPRESS)  # legacy unit argument, ignored
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     settings = tomllib.loads(args.config.read_text())
+    base = args.config.resolve().parent
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(base/"camera.crt", base/"camera.key")
     if args.check:
         validate(settings)
         Engine(settings)
@@ -353,6 +375,6 @@ if __name__ == "__main__":
         else:
             logging.info("Camera absent, exiting cleanly")
             raise SystemExit(0)
-        with Station(settings, args.key.read_text(), args.config.resolve().parent / "calibration") as station:
+        with Station(settings, tls, base/"calibration") as station:
             threading.Thread(target=station.prepare, daemon=True).start()
             station.serve_forever()

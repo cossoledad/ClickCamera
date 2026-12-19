@@ -1,6 +1,18 @@
 # ClickCamera 局域网拍照与实时监控
 
-在可信局域网内用手机或电脑访问 `http://板端IPv4:30129/`。页面资源随应用部署，不使用 CDN。首次输入设备的 8 位访问码，浏览器会保存连接凭据。右上角的设置可查看设备信息、切换 180° 显示方向、进入 DEBUG 或断开本机连接。
+## 系统登录
+
+在可信局域网内用手机或电脑打开 `https://板端IPv4:30129/`。旧 HTTP 首页会跳转到 HTTPS。首次部署会在板端生成有效期一年的自签名证书。若浏览器提示证书不受信任，请通过已确认的 SSH 连接执行以下命令，将结果与浏览器显示的 SHA-256 证书指纹核对。无法确认身份时不要输入密码。
+
+```bash
+openssl x509 -in ~/.local/share/clickcamera/camera.crt -noout -fingerprint -sha256 -dates
+```
+
+在浏览器原生登录框中输入 `radxa` 及其 Linux 系统密码。浏览器可能复用已登录的凭据，在共享设备上建议使用隐私窗口，用完后关闭全部隐私窗口。原访问码和 Cookie 不再授予访问权限。
+
+服务在 TLS 内使用 HTTP Basic，页面、静态资源、DEBUG、视频和 API 都需要鉴权。仅板端回环地址的健康检查例外。独立的 systemd 套接字服务以 radxa 身份调用 PAM，检查密码和账户状态。每次请求仍需携带凭据，服务仅在内存缓存成功凭据的带密钥摘要 60 秒，修改密码后可重启服务立即失效。全站每分钟累计 6 次 PAM 失败后临时限流。
+
+## 拍照
 
 - 拍摄时打开相机，跳过曝光预热帧，保留一个 JPEG 后立即释放。页面不持续拉取视频。多端同时拍摄时只接受一份任务，其他请求收到 HTTP 409。
 - 原图可切换左右视图。深度、对比与点选测距使用左图。X 向右，Y 向下，Z 向前，读数为到左光心的直线距离。显示旋转不改变下载的图像或原始坐标。时间使用板端本地时间。
@@ -22,7 +34,7 @@
 
 打包时使用 [station/fit.json](../station/fit.json) 中的双目标定参数。当前模组启用纵向校正，保留原基线及内参，详见[实拍复核](calibration-results.md)。单目模式不使用这些参数。
 
-从设置中的 DEBUG 进入 `/debug`，详见[棋盘格采集与求解](calibration.md)。登录后可控制采集、浏览、下载及永久删除原图。标定数据单独保存在 `~/.local/share/clickcamera/calibration/`，不会被首页清空、重启或常规升级删除。请在停止采集、完成导出后再升级。此页面和主站共用访问码，只应在受信任的局域网开放。
+从设置中的 DEBUG 进入 `/debug`，详见[棋盘格采集与求解](calibration.md)。登录后可控制采集、浏览、下载及永久删除原图。标定数据单独保存在 `~/.local/share/clickcamera/calibration/`，不会被首页清空、重启或常规升级删除。请在停止采集、完成导出后再升级。
 
 ## 运维
 
@@ -30,26 +42,14 @@
 
 ```bash
 cd ~/.local/share/clickcamera
-cut -d' ' -f1 access
 systemctl is-enabled clickcamera
-systemctl status clickcamera --no-pager
-curl --noproxy '*' http://127.0.0.1:30129/health
+systemctl status clickcamera clickcamera-pam.socket --no-pager
+curl --noproxy '*' --cacert camera.crt https://127.0.0.1:30129/health
 sudo journalctl -u clickcamera -n 50 --no-pager
 ls -l /dev/v4l/by-id/
 ```
 
-`access` 的第二列是身份凭据，勿公开、上传或截图。首次部署时生成，升级保留。断开本机连接只清除当前浏览器的 Cookie。如果需要撤销所有人的访问，在板端运行以下命令重置访问码和连接凭据。
-
-```bash
-cd ~/.local/share/clickcamera
-umask 077
-python3 -c 'import secrets; print(secrets.randbelow(90000000)+10000000, secrets.token_urlsafe(32))' > access.new
-mv -f access.new access
-sudo systemctl restart clickcamera
-cut -d' ' -f1 access
-```
-
-服务在 IPv4 监听，应用只处理回环地址和配置的私有子网。使用 HTTP 明文传输，访问码不提供传输加密。只在可信局域网使用，勿把端口映射到公网。建议为板端设置 DHCP 地址保留。更换网段时先修改 `server.network`。
+服务在 IPv4 监听，只处理回环地址和配置的私有子网。勿将端口映射到公网。建议为板端设置 DHCP 地址保留。更换网段时同时更新 `server.network` 和证书中的地址。证书到期或地址变化时，备份并移出 `camera.crt` 和 `camera.key` 后重新部署，再核对新指纹。也可自行配置受信任的证书与私钥，证书须含部署检查使用的 IP 127.0.0.1。私钥只留在板端，权限 0600。
 
 ## 换相机或修改配置
 
@@ -70,6 +70,8 @@ rotate180 = false
 上例仅替换 camera 段，适用于独立单目相机，仅展示配置的尺寸。当前双目模组保持 `mode = "stereo"` 即可切换全部 12 档，width 和 height 可设为表中任一双目尺寸作为默认值。支持 Linux V4L2 单平面 UVC MJPEG。换双目模组需重新核对[标定参数](../station/fit.json)及裁切。浏览器手动设置的方向优先。depth.engine 可为 auto、cpu、off。auto 优先使用 QNN HTP，初始化出错时改用浮点 CPU 模型。仅拍照选 off。服务不主动重启 CDSP。
 
 ## 从 Windows 升级或回退
+
+首次部署系统登录需要 OpenSSL 和 Ubuntu 的 `python3-pam`。部署脚本会尝试通过 apt 安装缺失的 PAM 绑定，离线设备可提前安装匹配系统架构和版本的软件包。回退到引入系统登录前的版本将恢复旧版 HTTP 和访问码机制。
 
 首次启用 WebRTC 时，在可联网的电脑上准备适配 Q6A 的 Python 3.12 ARM64 离线依赖。已安装的设备升级时可跳过。安装脚本会核对哈希并将依赖放到独立的 `assets/rtc-1.17.2`，不修改系统 Python。未提供依赖时仍可用 JPEG 预览。
 

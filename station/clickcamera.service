@@ -1,6 +1,7 @@
 [Unit]
 Description=ClickCamera LAN snapshots
-After=network.target cdsprpcd.service
+Requires=clickcamera-pam.socket
+After=network.target cdsprpcd.service clickcamera-pam.socket
 StartLimitIntervalSec=120
 StartLimitBurst=5
 

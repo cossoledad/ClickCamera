@@ -8,7 +8,7 @@ const grid=$("grid"), dialog=$("detail"), fields=document.querySelector("fieldse
 const progress=document.querySelector("progress");
 async function api(path, body){
   const r=await fetch(base+path,body?{method:"POST",headers:{"X-ClickCamera":"1","Content-Type":"application/json"},body:JSON.stringify(body)}:{});
-  if(r.status===401){location.replace("/#debug");throw Error("需要登录")}
+  if(r.status===401){location.reload();throw Error("需要登录")}
   const data=await r.json();
   if(!r.ok) throw Error(data.error||"请求失败，请刷新后重试");
   return data;

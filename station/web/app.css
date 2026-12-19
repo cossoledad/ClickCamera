@@ -105,7 +105,7 @@ dt{color:var(--soft)}dd{text-align:right;overflow-wrap:anywhere}
 #air.on{background:#f1524c;box-shadow:0 0 0 4px #ffefee;animation:pulse 2.3s infinite}
 #fps{margin-right:8px}
 #screen{aspect-ratio:1}
-#screen video,#screen img{display:block;position:absolute;width:100%;height:100%;object-fit:contain}
+#screen video,#screen canvas{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #waiting{position:absolute;color:#dfe8ff;font-size:14px;background:#131e32cb;padding:9px 16px;border-radius:10px}
 .liveBar{margin-top:14px;flex-wrap:wrap}
 #spec,#liveFormat,#quality,#endLive{padding:9px 10px;border-radius:9px;border:1px solid var(--edge);background:white;color:var(--ink)}
@@ -122,15 +122,14 @@ dialog h2{font-size:18px}
 #dialogContent button{color:#bc403a}
 #dialogContent .rotate{color:var(--brand)}
 #toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);color:white;background:#15203a;padding:11px 18px;z-index:10;border-radius:12px;width:max-content;max-width:90vw}
-#pair{min-height:100dvh;display:grid;place-items:center;padding:18px}
 form{width:min(390px,100%);padding:32px}
 form h1{margin:8px 0 24px;font-size:26px}
 label{font-size:14px;font-weight:550}
 input{width:100%;margin:8px 0 16px;border:1px solid #d3dbea;border-radius:10px;padding:12px 16px;font-size:18px;letter-spacing:6px}
 small{display:block;color:#bc403a;margin-top:10px}
 .zoom,.liveZoom{overflow:hidden}
-.zoom #viewer,.liveZoom #liveBox{position:fixed;display:flex;flex-direction:column;inset:0;z-index:6;border:0;border-radius:0;width:100%;padding:12px 12px max(12px,env(safe-area-inset-bottom))}
-.zoom #viewport,.liveZoom #screen{flex:1;min-height:0;aspect-ratio:auto!important}
+.zoom #viewer,.liveZoom #liveBox{position:fixed;display:flex;flex-direction:column;inset:0;z-index:6;border:0;border-radius:0;margin:0;width:100%;height:100vh;height:100dvh;align-self:stretch;padding:12px 12px max(12px,env(safe-area-inset-bottom))}
+.zoom #viewport,.liveZoom #screen{flex:1 1 0;min-height:0;aspect-ratio:auto!important;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
 .zoom #frame{width:min(100%,var(--fit))}
 @keyframes rise{from{opacity:0;transform:translateY(5px)}}
 @keyframes pulse{50%{opacity:.45}}

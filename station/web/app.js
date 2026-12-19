@@ -18,26 +18,17 @@ async function api(url,body=null) {
   const ctrl=new AbortController(), end=setTimeout(()=>ctrl.abort(),25000);
   try {
     const res=await fetch(url,{...opts,signal:ctrl.signal,cache:"no-store"});
-    if(res.status===401) {
-      stopMonitor();
-      $("app").hidden=true; $("pair").hidden=false;
-      $("dialog").close(); document.body.classList.remove("zoom");
-    }
+    if(res.status===401)loginRequired();
     if(!res.ok) throw Object.assign(new Error(),{status:res.status});
     return url.endsWith(".bin")?await res.arrayBuffer():await res.json();
   } finally { clearTimeout(end); }
 }
-$("login").onsubmit=async e=>{
-  e.preventDefault();
-  $("loginError").textContent="";
-  try {
-    await api("/api/login",$("pin").value); $("pin").value="";
-    if(location.hash==="#debug"){location.replace("/debug");return}
-    await refresh(true);
-  } catch(err) {
-    $("loginError").textContent=err.status===429?"尝试过多，请稍后再试":err.status===403?"访问码不正确":"无法连接，请检查网络";
-  }
-};
+function loginRequired(){
+  stopMonitor();
+  $("app").hidden=true;
+  $("dialog").close();
+  location.reload();
+}
 function info(list,rows) {
   list.replaceChildren();
   for(const [k,v] of rows) {
@@ -78,8 +69,6 @@ $("settingsBtn").onclick=()=>{
   const debug=document.createElement("a");
   debug.href="/debug";debug.textContent="DEBUG · 双目标定";
   box.append(rotate,debug);
-  action(box,"","断开连接",
-    async()=>{await api("/api/logout",""); location.reload()});
 };
 $("clear").onclick=()=>action(modal("清空最近拍摄"),"将删除设备内存中的全部照片和深度数据，所有已连接的设备都会受影响。","确认清空",async()=>{
   await api("/api/clear",""); reset(); await refresh();
@@ -166,7 +155,7 @@ async function refresh(initial=false){
     const s=await api("/api/state");
     state=s;
     if(localStorage.getItem("rotate")===null)flipped=!!s.rotate180;
-    $("pair").hidden=true; $("app").hidden=false;
+    $("app").hidden=false;
     $("name").textContent=s.name;populateFormats(s);
     $("status").textContent=!s.ready?"启动中":!s.online?"离线":s.busy?"忙碌":"在线";
     $("status").classList.toggle("live",s.ready&&s.online);
@@ -177,7 +166,7 @@ async function refresh(initial=false){
   }catch(e){
     if(e.status!==401){
       $("status").textContent="连接中断";$("status").classList.remove("live");
-      if(!state){$("pair").hidden=false;$("loginError").textContent="设备连接失败，正在重试"}
+      if(!state)toast("设备连接失败，正在重试");
       $("shoot").disabled=true;
     }
   }
@@ -308,5 +297,5 @@ $("expandBtn").onclick=()=>{
 };
 document.onkeydown=e=>{if(e.key==="Escape"&&document.body.classList.contains("zoom")&&!$("dialog").open)$("expandBtn").click()};
 refresh(true);
-setInterval(()=>{if(!document.hidden&&!busy&&$("pair").hidden)refresh()},5000);
+setInterval(()=>{if(!document.hidden&&!busy)refresh()},5000);
 document.onvisibilitychange=()=>{if(!document.hidden&&!busy)refresh()};
