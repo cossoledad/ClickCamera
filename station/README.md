@@ -9,6 +9,8 @@
 
 ## 标定采集
 
+打包时使用 [station/fit.json](fit.json) 中的双目标定参数。当前模组启用纵向校正，保留原基线及内参，详见[实拍复核](../calibration/Q6A.md)。单目模式不使用这些参数。
+
 点击首页的 DEBUG 进入 `/debug`，详见[棋盘格采集与求解](../calibration/README.md)。登录后可控制采集、浏览、下载及永久删除原图。标定数据单独保存在 `~/.local/share/clickcamera/calibration/`，不会被首页清空、重启或常规升级删除。请在停止采集、完成导出后再升级。此页面和主站共用访问码，只应在受信任的局域网开放。
 
 ## 运维

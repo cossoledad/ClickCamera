@@ -51,6 +51,21 @@ Geometry::Geometry(const Path &fit) {
     Matx33d A(focal / 2, 0, 380, 0, focal / 2, 380, 0, 0, 1);
     left = A * D * K.inv();
     right = A * D * R.t() * J.inv();
+    auto correction = fs["rectified_vertical_px"];
+    if (!correction.empty()) {
+        // Raw left-minus-right y in full-size pixels, expressed in the
+        // rectified right coordinates and disparity. Split the disparity
+        // term between views so that x and the metric scale stay fixed.
+        if (!correction.isSeq() || correction.size() != 4)
+            throw std::runtime_error("Invalid vertical calibration");
+        const double a = double(correction[0]), b = double(correction[1]);
+        const double c = double(correction[2]), d = double(correction[3]);
+        Matx33d L(1, 0, 0, -d / 200, 1, d * 380 / 200, 0, 0, 1);
+        Matx33d H(1, 0, 0, b / 760 - d / 200, 1 + c / 760,
+                  .5 * (a - b - c - .7 * d) + d * 380 / 200, 0, 0, 1);
+        left = L * left;
+        right = H * right;
+    }
 }
 
 namespace {

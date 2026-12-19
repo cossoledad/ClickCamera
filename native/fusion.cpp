@@ -165,12 +165,12 @@ Values calibrate(const Mat1f &level, const Anchors &a, std::vector<Sample> &samp
 struct Grid {
     static constexpr int side = 77, slices = 49;
     Mat_<Vec2f> data = Mat_<Vec2f>(slices, side *side, Vec2f(0, 0));
-    void smooth() {
+    void smooth(bool local = false) {
         for (int i = 0; i < slices; i++) {
             Mat plane(side, side, CV_32FC2, data.ptr(i));
-            GaussianBlur(plane, plane, {29, 29}, 3.5, 3.5, BORDER_CONSTANT);
+            GaussianBlur(plane, plane, {29, 29}, local ? 1.4 : 3.5, 0, BORDER_CONSTANT);
         }
-        GaussianBlur(data, data, {1, 15}, 1.8, 1.8, BORDER_CONSTANT);
+        GaussianBlur(data, data, {1, 15}, local ? 1.1 : 1.8, 0, BORDER_CONSTANT);
     }
     Vec2f sample(float x, float y, float z) const {
         int i = int(x), j = int(y), k = std::min(int(z), slices - 2);
@@ -182,6 +182,67 @@ struct Grid {
         return plane(k) * (1 - t) + plane(k + 1) * t;
     }
 };
+
+// Where a single global mapping confuses surfaces at similar model levels,
+// vote for a local metric depth. Only run this on the neighbourhood-checked
+// sparse path. A thin edge or a few isolated matches should not set the scale.
+void refineSparse(const Mat1f &level, const std::vector<Sample> &samples, Mat1f &model) {
+    constexpr int step = 20, radius = 160, buckets = 256;
+    constexpr float sigma = 70.f, range = .064f, binWidth = .025f;
+    Grid correction;
+    const int cols = level.cols / step;
+    parallel_for_(Range(0, level.rows / step), [&](const Range &rows) {
+        for (int j = rows.start; j < rows.end; ++j)
+            for (int i = 0; i < cols; ++i) {
+                int x = i * step + step / 2, y = j * step + step / 2;
+                float center = level(y, x);
+                // Far surfaces have smaller disparity and less reliable local
+                // depth. Narrow the search and attenuate their corrections.
+                float locality = std::clamp(2.f / std::exp(model(y, x)), .2f, 1.f);
+                float total = 0;
+                std::array<Vec2f, buckets> hist{};
+                // calibrate() emits samples in raster order.
+                auto first = std::lower_bound(samples.begin(), samples.end(), y - radius,
+                                              [](const Sample &s, int row) { return s.y < row; });
+                for (auto it = first; it != samples.end() && it->y <= y + radius; ++it) {
+                    auto [sx, sy, t] = *it;
+                    int dist = (x - sx) * (x - sx) + (y - sy) * (y - sy);
+                    if (dist > radius * radius) continue;
+                    float dl = (center - level(sy, sx)) / (range * locality);
+                    if (std::abs(dl) > 2) continue;
+                    float mid = (center - level((sy + y) / 2, (sx + x) / 2)) / (range * locality);
+                    if (std::abs(mid) > 1.6f) continue;
+                    int bin = cvRound(t / binWidth) + 80;
+                    if (bin < 0 || bin >= buckets) continue;
+                    float w = std::exp(-.5f * (dist / (sigma * sigma) + dl * dl + mid * mid));
+                    hist[bin] += Vec2f(w, w * t);
+                    total += w;
+                }
+                if (total < 8) continue;
+                // Five adjacent log bins cover about +/-6% in metres.
+                Vec2f peak(0, 0), window(0, 0);
+                for (int k = 0; k < buckets; ++k) {
+                    window += hist[k];
+                    if (k >= 5) window -= hist[k - 5];
+                    if (window[0] > peak[0]) peak = window;
+                }
+                float delta = peak[1] / peak[0] - model(y, x);
+                if (std::abs(delta) > .42f) continue;
+                float w = std::clamp((peak[0] - 4) / 10, 0.f, 1.f) *
+                          std::clamp((peak[0] / total - .27f) / .14f, 0.f, 1.f);
+                correction.data(cvRound(center * 48), (y / 10) * Grid::side + x / 10) =
+                    Vec2f(w, w * delta * locality * locality * locality);
+            }
+    });
+    correction.smooth(true);
+    parallel_for_(Range(0, level.rows), [&](const Range &rows) {
+        for (int y = rows.start; y < rows.end; ++y)
+            for (int x = 0; x < level.cols; ++x) {
+                auto v = correction.sample(x / 10.f, y / 10.f, level(y, x) * 48);
+                model(y, x) += v[1] / (v[0] + .004f);
+            }
+    });
+}
 } // namespace
 
 void fuse(const Mat1f &relative, const Anchors &a, Result &result) {
@@ -218,6 +279,7 @@ void fuse(const Mat1f &relative, const Anchors &a, Result &result) {
                 model(y, x) += v[1] / (v[0] + .45f);
             }
     });
+    if (a.spacing > 1) refineSparse(level, samples, model);
     exp(model, model);
     resize(model, result.z, {1520, 1520}, 0, 0, INTER_LINEAR);
 }

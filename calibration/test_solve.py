@@ -43,6 +43,20 @@ def fixture(folder):
 
 
 class SolverTest(unittest.TestCase):
+    def test_vertical_only(self):
+        from rectify import ROOT, solve_vertical
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            fixture(folder)
+            base = ROOT/"scene/fit.json"
+            report, profile = solve_vertical([folder/'train.zip', folder/'check.zip'], base)
+            errors = report["all_pairs"]
+            self.assertLess(errors["after_px"][1], errors["before_px"][1])
+            self.assertEqual(len(profile.pop("rectified_vertical_px")), 4)
+            self.assertEqual(profile, json.loads(base.read_bytes()))
+            self.assertIn("check/0000", report["checks"])
+            self.assertTrue(all(k.startswith("train/") for k in report["used"]))
+
     def test_end_to_end(self):
         from solve import solve
         with tempfile.TemporaryDirectory() as path:
