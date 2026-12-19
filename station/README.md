@@ -1,28 +1,35 @@
-# ClickCamera 局域网拍照站
+# ClickCamera 局域网拍照与实时监控
 
-在可信局域网内用手机或电脑访问 `http://板端IPv4:8080/`。页面资源随应用部署，不使用 CDN。首次输入设备的 8 位访问码，浏览器会保存连接凭据。右上角可查看设备信息、切换 180° 显示方向或断开本机连接。
+在可信局域网内用手机或电脑访问 `http://板端IPv4:30129/`。页面资源随应用部署，不使用 CDN。首次输入设备的 8 位访问码，浏览器会保存连接凭据。右上角的设置可查看设备信息、切换 180° 显示方向、进入 DEBUG 或断开本机连接。
 
 - 拍摄时打开相机，跳过曝光预热帧，保留一个 JPEG 后立即释放。页面不持续拉取视频。多端同时拍摄时只接受一份任务，其他请求收到 HTTP 409。
 - 原图可切换左右视图。深度、对比与点选测距使用左图。X 向右，Y 向下，Z 向前，读数为到左光心的直线距离。显示旋转不改变下载的图像或原始坐标。时间使用板端本地时间。
 - 双目匹配不足会显示相对远近。单目只提供同一张图内的远近百分比。模型不可用时保留原图。深度值为估算，弱纹理、遮挡和反光区域尤其需要谨慎。
-- 下载按钮提供相机原始 JPEG 和 16 位 PNG。米制图的像素值为光轴深度 Z（毫米）。相对图的数值越大越远，不可转换成米。图像在板端内存中保留最近 6 张，所有已连接用户共享。清空历史、服务重启或升级都会丢失历史，需要留存时先下载。
+- 下载按钮提供相机原始 JPEG 和 16 位 PNG。米制图的像素值为光轴深度 Z（毫米）。相对图的数值越大越远，不可转换成米。板端内存默认保留最近 20 张，`server.history` 可设为 1 到 20，所有已连接用户共享。清空历史、服务重启或升级都会丢失历史，需要留存时先下载。
+
+## 实时监控
+
+- 仅打开「实时监控」的可见页面会请求视频。切回拍照、结束监控、切到后台或关闭页面会断开。无帧请求约 0.8 秒后采集线程释放设备。异常断网时，已连接会话的心跳超时为 10 秒。回到页面自动重连。
+- 双目只显示左眼，单目显示完整画面。监控不推理深度、不录音、不保存视频，也不占用照片历史。多个观看端共用一条 UVC 采集和解码线程，每端仅取最新帧。拍照和标定优先，期间监控可能暂停或重连。
+- 页面、API 和信令共用 TCP 30129。WebRTC 使用局域网直连和系统随机分配的 UDP 高端口，板端范围可查 `cat /proc/sys/net/ipv4/ip_local_port_range`。无需外部 STUN 或 TURN，最多同时建立 4 个 WebRTC 会话。
+- 当前相机默认请求 30 FPS，预览最长边 640 像素。可用 `camera.live_fps` 调整采集帧率。浏览器根据丢包、抖动和解码帧率临时降档，至少 14 秒后再尝试恢复。可手动选择「流畅优先」。WebRTC 不可用或卡住时，自动改用同端口的 JPEG 预览，每次仅请求一帧，上限 8 FPS。
 
 ## 标定采集
 
 打包时使用 [station/fit.json](fit.json) 中的双目标定参数。当前模组启用纵向校正，保留原基线及内参，详见[实拍复核](../calibration/Q6A.md)。单目模式不使用这些参数。
 
-点击首页的 DEBUG 进入 `/debug`，详见[棋盘格采集与求解](../calibration/README.md)。登录后可控制采集、浏览、下载及永久删除原图。标定数据单独保存在 `~/.local/share/clickcamera/calibration/`，不会被首页清空、重启或常规升级删除。请在停止采集、完成导出后再升级。此页面和主站共用访问码，只应在受信任的局域网开放。
+从设置中的 DEBUG 进入 `/debug`，详见[棋盘格采集与求解](../calibration/README.md)。登录后可控制采集、浏览、下载及永久删除原图。标定数据单独保存在 `~/.local/share/clickcamera/calibration/`，不会被首页清空、重启或常规升级删除。请在停止采集、完成导出后再升级。此页面和主站共用访问码，只应在受信任的局域网开放。
 
 ## 运维
 
-当前服务使用系统级 systemd 单元，以普通用户 radxa 运行。板端执行以下命令。
+部署自动启用 systemd 服务，以普通用户 radxa 运行。开机时异步等待相机节点约 8 秒，缺失时正常退出。运行中节点连续消失超过 3 秒也会退出。正常退出不会循环重启，重新接入后执行 `sudo systemctl start clickcamera`。板端可用以下命令查看状态。
 
 ```bash
 cd ~/.local/share/clickcamera
 cut -d' ' -f1 access
 systemctl is-enabled clickcamera
 systemctl status clickcamera --no-pager
-curl --noproxy '*' http://127.0.0.1:8080/health
+curl --noproxy '*' http://127.0.0.1:30129/health
 sudo journalctl -u clickcamera -n 50 --no-pager
 ls -l /dev/v4l/by-id/
 ```
@@ -60,6 +67,16 @@ rotate180 = false
 
 ## 从 Windows 升级或回退
 
+首次启用 WebRTC 时，在可联网的电脑上准备适配 Q6A 的 Python 3.12 ARM64 离线依赖。已安装的设备升级时可跳过。安装脚本会核对哈希并将依赖放到独立的 `assets/rtc-1.17.2`，不修改系统 Python。未提供依赖时仍可用 JPEG 预览。
+
+```powershell
+python -m pip download --platform manylinux_2_28_aarch64 --platform manylinux_2_17_aarch64 --platform manylinux2014_aarch64 --python-version 312 --only-binary=:all: --no-deps --require-hashes -r station/rtc-requirements.txt --dest native/build/rtcdeps
+ssh radxa@板端IPv4 "mkdir -p ~/clickcamera-wheels"
+scp native/build/rtcdeps/*.whl radxa@板端IPv4:~/clickcamera-wheels/
+```
+
+从旧拍照站首次升级时，部署脚本将原默认端口 8080 迁移到 30129，原默认历史容量 6 调为 20。自定义设备、方向和网段保持原值。回退会同时恢复上个版本的配置快照 `previous.toml`，访问码保持不变。
+
 在项目根目录用 PowerShell 运行。需要 Windows OpenSSH、tar 和板端 sudo 权限。SSH 和 sudo 按需交互验证。可用环境变量 CLICKCAMERA_TARGET 代替 -Target。
 
 ```powershell
@@ -88,6 +105,16 @@ bash "$src/station/deploy.sh"
 
 ## 验证与性能
 
-开发机安装根目录 requirements.txt 后执行 `python station/test_station.py -v`。离线测试覆盖配置、访问控制、并发冲突、历史淘汰、清空和毫米图读回。/health 只检查服务初始化，部署后请实际拍摄一张确认 USB 和模型。
+开发机安装根目录 requirements.txt 后执行 `python station/test_station.py -v`。离线测试覆盖配置、访问控制、预览共享和空闲释放、并发冲突、历史淘汰、清空和毫米图读回。/health 只检查服务初始化，部署后请实际拍摄一张确认 USB 和模型。
+
+Q6A 双目模组与同网段 Chrome 的一次实测如下。帧率来自浏览器解码统计，不能推算端到端延迟。
+
+| 操作 | 观察结果 |
+| --- | --- |
+| 开启监控，切换流畅优先，再切回自动 | 640 × 640 约 30 FPS → 320 × 320 约 10 FPS → 640 × 640 约 30 FPS |
+| 另一页面在监控期间拍照 | 短暂停流，拍摄共 1115 ms，含深度计算 158 ms，随后自动恢复 |
+| 在测试浏览器的统计回调中注入一次 100 ms 抖动 | 降至 320 × 320，随后恢复 640 × 640。这只验证切换逻辑，未测试真实弱网 |
+| 模拟 WebRTC 统计接口失败 | 自动改用 320 × 320 JPEG，约 8 FPS |
+| 退出监控 | 状态接口的 `live` 变为 false，`fuser /dev/video2` 无相机占用 |
 
 在 Q6A 上，C++ 使用 V4L2 mmap 获取 JPEG，OpenCV 解码只做一次。模型会话常驻，Vulkan 稀疏匹配和 NPU 推理并行。预热设置为 5 帧时，实测一次双目拍照板端约 1.2 秒，主要时间用于开启相机和曝光稳定，深度计算约 0.13 秒。时间不含网络传输与浏览器绘制。显示端复用压缩的 16 位深度数据，移动测量点不发网络请求。仅下载时编码完整 PNG。

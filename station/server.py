@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 from engine import Engine, validate
 from recording import Recorder
+from live import Monitor
 
 
 def timed_out():
@@ -54,6 +55,8 @@ class Station(ThreadingHTTPServer):
         self.limit = opts["history"]
         self.photos = {}
         self.gate = threading.Lock()
+        self.device = threading.Lock()
+        self.monitor = Monitor(self)
         self.recorder = Recorder(calibration_dir, self)
         self.failures = deque()
         self.attempt_lock = threading.Lock()
@@ -62,6 +65,8 @@ class Station(ThreadingHTTPServer):
         self.static = {"/": ("text/html", "index.html"), "/app.js": ("text/javascript", "app.js"),
                        "/debug": ("text/html", "debug.html"), "/debug.js": ("text/javascript", "debug.js"),
                        "/debug.css": ("text/css", "debug.css"), "/board.pdf": ("application/pdf", "board.pdf"),
+                       "/monitor.js": ("text/javascript", "monitor.js"),
+                       "/camera.svg": ("image/svg+xml", "camera.svg"),
                        "/app.css": ("text/css", "app.css"), "/iris.svg": ("image/svg+xml", "iris.svg")}
         for path, (mime, name) in self.static.items():
             file = Path("web", name)
@@ -69,6 +74,15 @@ class Station(ThreadingHTTPServer):
                 file = Path(__file__).resolve().parent.parent / "output/pdf/ClickCamera-A4.pdf"
             self.static[path] = (mime, file.read_bytes())
         super().__init__(("0.0.0.0", opts["port"]), Handler)
+
+    def service_actions(self):
+        if Path(self.engine.cam["device"]).exists():
+            self.missing_since = None
+        elif not getattr(self, "missing_since", None):
+            self.missing_since = time.monotonic()
+        elif time.monotonic() - self.missing_since > 3:
+            logging.info("Camera removed, exiting cleanly")
+            raise SystemExit(0)
 
     def verify_request(self, request, client):
         ip = ipaddress.IPv4Address(client[0])
@@ -122,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "private, no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
         for k, v in headers.items():
             self.send_header(k.replace("_", "-"), v)
         self.end_headers()
@@ -160,6 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             cam = s.engine.cam
             return self.reply(200, dict(name=cam["name"], mode=cam["mode"], model=s.engine.backend,
                 online=Path(cam["device"]).exists(), ready=s.ready, busy=s.gate.locked(),
+                rtc=bool(s.monitor.loop), live=s.monitor.preview.running,
                 size=[cam["width"], cam["height"]], limit=s.limit, rotate180=cam.get("rotate180", False),
                 shots=[item[0] for item in reversed(list(s.photos.values()))]))
         match = re.fullmatch(r"/api/shot/([0-9a-f]{16})/(image\.jpg|preview\.jpg|depth\.bin|depth\.png)", self.path)
@@ -225,6 +240,31 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self.reply(507, {"error": "请检查存储权限，并至少留出 1 GiB 可用空间。"})
 
+    def live_post(self):
+        monitor = self.server.monitor
+        op = self.path.removeprefix("/api/live/")
+        if op not in ("frame", "offer", "stop", "ping"):
+            return self.reply(404, {})
+        length = self.headers.get("Content-Length", "")
+        if not length.isdigit() or len(length) > 5 or int(length) > 49152:
+            return self.reply(400, {})
+        if not self.server.ready:
+            return self.reply(503, {})
+        try:
+            data = json.loads(self.rfile.read(int(length)) or b"{}")
+            if not isinstance(data, dict):
+                return self.reply(400, {})
+            if op == "frame":
+                return self.reply(200, monitor.preview.jpeg(), "image/jpeg")
+            return self.reply(200, monitor.command(op, data))
+        except (ValueError, KeyError, TypeError):
+            return self.reply(400, {})
+        except (RuntimeError, TimeoutError):
+            return self.reply(503, {})
+        except Exception:
+            logging.exception("Live negotiation failed")
+            return self.reply(400, {})
+
     def do_POST(self):
         s = self.server
         if (not self.valid_host() or self.headers.get("X-ClickCamera") != "1" or
@@ -241,6 +281,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401, {})
         if self.path.startswith("/api/calibration/"):
             return self.calibration_post()
+        if self.path.startswith("/api/live/"):
+            return self.live_post()
         if self.path == "/api/logout":
             return self.reply(200, {}, Set_Cookie="cc_device=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
         if self.path not in ("/api/capture", "/api/clear"):
@@ -254,7 +296,8 @@ class Handler(BaseHTTPRequestHandler):
             watchdog = threading.Timer(35, timed_out)
             watchdog.start()
             try:
-                meta, photo, depth, preview = s.engine.shoot()
+                with s.device:
+                    meta, photo, depth, preview = s.engine.shoot()
             except Exception:
                 logging.exception("Capture failed")
                 return self.reply(503, {})
@@ -281,11 +324,19 @@ if __name__ == "__main__":
     if args.check:
         validate(settings)
         Engine(settings)
-        for filename in ("index.html", "app.js", "app.css", "iris.svg",
+        for filename in ("index.html", "app.js", "app.css", "iris.svg", "monitor.js", "camera.svg",
                          "debug.html", "debug.js", "debug.css", "board.pdf"):
             if not Path("web", filename).stat().st_size:
                 raise ValueError(filename)
     else:
+        # Type=simple leaves boot independent of camera enumeration.
+        for _ in range(16):
+            if Path(settings["camera"]["device"]).exists():
+                break
+            time.sleep(.5)
+        else:
+            logging.info("Camera absent, exiting cleanly")
+            raise SystemExit(0)
         with Station(settings, args.key.read_text(), args.config.resolve().parent / "calibration") as station:
             threading.Thread(target=station.prepare, daemon=True).start()
             station.serve_forever()

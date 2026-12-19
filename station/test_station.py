@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 import server
+from live import Preview
 from engine import validate
 
 
@@ -50,6 +51,7 @@ class StationTests(unittest.TestCase):
             finally:
                 os.chdir(old)
             engine.return_value.cam = opts["camera"]
+            engine.return_value.cam["device"] = str(ROOT)
             engine.return_value.stereo = True
             engine.return_value.backend = "test"
             engine.return_value.shoot.side_effect = fake_shot
@@ -100,6 +102,37 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.request("/api/clear", "")[0], 200)
         self.assertEqual(self.request(new+"depth.bin")[0], 404)
 
+    def test_history_limit(self):
+        self.request("/api/login", self.code)
+        with patch.object(self.s, "limit", 20):
+            ids = [json.loads(self.request("/api/capture", "")[1])["id"] for _ in range(21)]
+            state = json.loads(self.request("/api/state")[1])
+            self.assertEqual([m["id"] for m in state["shots"]], ids[:0:-1])
+            self.request("/api/clear", "")
+
+    def test_live_permissions(self):
+        self.assertEqual(self.request("/api/live/offer", "{}")[0], 401)
+        self.assertEqual(self.request("/api/live/frame", "{}")[0], 401)
+        self.request("/api/login", self.code)
+        self.assertEqual(self.request("/api/live/offer", "[]")[0], 400)
+        self.assertEqual(self.request("/api/live/frame", "{}", Origin="http://other.invalid")[0], 403)
+        self.assertFalse(self.s.monitor.preview.running)
+
+    def test_preview_demand(self):
+        preview = Preview(self.s)
+        def stream():
+            with preview.cv:
+                preview.latest = (time.monotonic(), b"one")
+                preview.cv.notify_all()
+                preview.cv.wait_for(lambda: time.monotonic() >= preview.until, 1)
+        with patch.object(preview, "_stream", side_effect=stream) as mock:
+            self.assertFalse(preview.running)
+            self.assertIs(preview.read(0, True), preview.read(0, False))
+            with preview.cv:
+                self.assertTrue(preview.cv.wait_for(lambda: not preview.running, 2))
+            mock.assert_called_once()
+            self.assertFalse(self.s.device.locked())
+
     def test_calibration(self):
         base = "/api/calibration"
         self.assertEqual(self.request(base)[0], 401)
@@ -144,6 +177,12 @@ class StationTests(unittest.TestCase):
     def test_configuration(self):
         opts = config()
         validate(opts)
+        self.assertEqual(opts["server"]["port"], 30129)
+        self.assertEqual(opts["server"]["history"], 20)
+        with patch.dict(opts["server"], history=21), self.assertRaises(ValueError):
+            validate(opts)
+        with patch.dict(opts["camera"], live_fps=0), self.assertRaises(ValueError):
+            validate(opts)
         opts["camera"].update(width=1280, height=720)
         with self.assertRaises(ValueError):
             validate(opts)

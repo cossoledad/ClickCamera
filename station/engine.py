@@ -28,12 +28,14 @@ def validate(config):
             raise ValueError(f"Invalid {key}")
     if cam["mode"] == "stereo" and (cam["width"], cam["height"]) != (3040, 1520):
         raise ValueError("This stereo profile requires 3040 x 1520")
+    if type(cam.get("live_fps", 30)) is not int or not 1 <= cam.get("live_fps", 30) <= 60:
+        raise ValueError("Invalid live_fps")
     if type(cam.get("rotate180", False)) is not bool:
         raise ValueError("rotate180 must be a boolean")
     if not cam["device"].startswith("/dev/") or not cam["name"].strip():
         raise ValueError("Invalid camera device or name")
     if (type(srv["history"]) is not int or type(srv["port"]) is not int or
-            not 1 <= srv["history"] <= 12 or not 1024 <= srv["port"] <= 65535):
+            not 1 <= srv["history"] <= 20 or not 1024 <= srv["port"] <= 65535):
         raise ValueError("Invalid history or port")
 
 

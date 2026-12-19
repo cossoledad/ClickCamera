@@ -1,8 +1,8 @@
 # Trusted local IPv4 network. Change this when moving to another subnet.
 [server]
-port = 8080
+port = 30129
 network = "192.168.123.0/24"
-history = 6
+history = 20
 
 [camera]
 name = "相机 01"
@@ -11,6 +11,7 @@ mode = "stereo" # stereo or mono, UVC MJPEG
 width = 3040
 height = 1520
 fps = 15
+live_fps = 30
 warmup = 5
 rotate180 = false # display only, never changes JPEG or coordinates
 

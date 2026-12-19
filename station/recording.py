@@ -22,10 +22,11 @@ def atomic(path, data):
 
 
 class Stream:
-    def __init__(self, engine):
+    def __init__(self, engine, fps=None):
         self.engine = engine
+        self.fps = fps
         lib = self.lib = engine.lib
-        lib.burst_open.argtypes = [c.c_char_p, c.c_int]
+        lib.burst_open.argtypes = [c.c_char_p, c.c_int, c.c_int, c.c_int]
         lib.burst_open.restype = c.c_void_p
         lib.burst_close.argtypes = [c.c_void_p]
         lib.burst_close.restype = None
@@ -35,7 +36,8 @@ class Stream:
 
     def __enter__(self):
         cam = self.engine.cam
-        self.handle = self.lib.burst_open(cam["device"].encode(), cam["fps"])
+        self.handle = self.lib.burst_open(cam["device"].encode(), self.fps or cam["fps"],
+                                          cam["width"], cam["height"])
         if not self.handle:
             raise OSError("Cannot open camera")
         return self
@@ -190,7 +192,7 @@ class Recorder:
                 with self.lock:
                     run.update(phase="recording", remaining=0)
                 with ThreadPoolExecutor(1) as worker:
-                    with Stream(self.station.engine) as stream:
+                    with self.station.device, Stream(self.station.engine) as stream:
                         pending = self.collect(run, stream, worker)
                     with self.lock:
                         run["phase"] = "finishing"

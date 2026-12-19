@@ -29,11 +29,25 @@ install)
         python3 -c 'import secrets;print(secrets.randbelow(90000000)+10000000, secrets.token_urlsafe(32))' > "$key"
     fi
     release=$(mktemp -d "$base/releases/$(date +%Y%m%d-%H%M%S)-XXXX")
-    cp -R station/{start.sh,build.sh,camera.cpp,engine.py,server.py,recording.py,web} \
+    cp -R station/{start.sh,build.sh,camera.cpp,engine.py,server.py,recording.py,live.py,web} \
         native/{depth.hpp,stereo.cpp,fusion.cpp} station/fit.json \
         native/q6a/{compute.hpp,uvc.hpp,sparse.cpp,sparse.comp,probe.cpp,qnn.py} "$release/"
     cp output/pdf/ClickCamera-A4.pdf "$release/web/board.pdf"
     ln -s "$base/assets"/{py,depth_anything_v2-onnx-w8a16,depth-anything-v2-small.onnx} "$release/"
+    rtc="$base/assets/rtc-1.17.2"
+    if [[ ! -d "$rtc" && -d "$HOME/clickcamera-wheels" ]]; then
+        tmp=$(mktemp -d "$base/assets/.rtc.XXXXXXXX")
+        python3 -m pip install --no-index --find-links "$HOME/clickcamera-wheels" \
+            --only-binary=:all: --no-compile --no-deps --require-hashes \
+            -r station/rtc-requirements.txt --target "$tmp"
+        mv -T "$tmp" "$rtc"
+    fi
+    if [[ -d "$rtc" ]]; then
+        ln -s "$rtc" "$release/rtc"
+        PYTHONPATH="$rtc" python3 -B -c 'import aiortc, av'
+    else
+        echo "WebRTC wheels unavailable, using JPEG preview" >&2
+    fi
     chmod +x "$release"/*.sh
     # Web and Python changes can reuse the last native build.
     fingerprint=$(cd "$release" && sha256sum ./*.cpp ./*.hpp ./*.comp build.sh)
@@ -49,15 +63,31 @@ rollback)
     [[ -n "$previous" && -x "$release/start.sh" ]] || exit 1 ;;
 *) echo "Usage: bash station/deploy.sh [install|rollback]"; exit 2 ;;
 esac
-"$release/start.sh" --config "$config" --key "$key" --check
-port=$(python3 -c 'import tomllib,sys;print(tomllib.load(open(sys.argv[1],"rb"))["server"]["port"])' "$config")
+next=$(mktemp "$base/config.XXXXXXXX")
+saved=$(mktemp "$base/config.XXXXXXXX")
+trap 'rm -f -- "$next" "$saved"' EXIT
+cp "$config" "$saved"
+cp "$config" "$next"
+# Migrate only legacy defaults. The legacy release rejects history > 12.
+if [[ -n "$previous" && -f "$release/live.py" && ! -f "$previous/live.py" ]]; then
+    sed -i -E '/^\[server\]/,/^\[/ {
+        s/^(port[[:space:]]*=[[:space:]]*)8080([[:space:]#]|$)/\130129\2/
+        s/^(history[[:space:]]*=[[:space:]]*)6([[:space:]#]|$)/\120\2/
+    }' "$next"
+fi
+if [[ ${1:-install} == rollback && -f "$base/previous.toml" ]]; then
+    cp "$base/previous.toml" "$next"
+fi
+"$release/start.sh" --config "$next" --key "$key" --check
 if ! cmp -s station/clickcamera.service /etc/systemd/system/clickcamera.service; then
     sudo install -m 644 station/clickcamera.service /etc/systemd/system/clickcamera.service
     sudo systemctl daemon-reload
 fi
 sudo systemctl enable clickcamera.service
+mv -f "$next" "$config"
 link "$release" current
 healthy() {
+    port=$(python3 -c 'import tomllib,sys;print(tomllib.load(open(sys.argv[1],"rb"))["server"]["port"])' "$config")
     sudo systemctl restart clickcamera.service || return 1
     for ((i=0; i<45; i++)); do
         if curl --noproxy '*' --max-time 1 -fs "http://127.0.0.1:$port/health" | grep -q '"ready": true'; then
@@ -69,13 +99,17 @@ healthy() {
 }
 if ! healthy; then
     echo "Health check failed" >&2
+    mv -f "$saved" "$config"
     if [[ -n "$previous" ]]; then
         link "$previous" current
         healthy && echo "Restored $previous" >&2
     fi
     exit 1
 fi
-if [[ -n "$previous" ]]; then link "$previous" previous; fi
+if [[ -n "$previous" ]]; then
+    mv -f "$saved" "$base/previous.toml"
+    link "$previous" previous
+fi
 echo "Active: $release"
 echo "Pairing code: run cut -d' ' -f1 $key on the board"
 systemctl is-enabled clickcamera.service

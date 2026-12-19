@@ -1,7 +1,8 @@
 [Unit]
 Description=ClickCamera LAN snapshots
 After=network.target cdsprpcd.service
-StartLimitIntervalSec=0
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -9,7 +10,7 @@ User=radxa
 SupplementaryGroups=video render
 WorkingDirectory=/home/radxa/.local/share/clickcamera/current
 ExecStart=/bin/bash ./start.sh --config /home/radxa/.local/share/clickcamera/config.toml --key /home/radxa/.local/share/clickcamera/access
-Restart=always
+Restart=on-failure
 RestartSec=4
 TimeoutStopSec=10
 UMask=0077

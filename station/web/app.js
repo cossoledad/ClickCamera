@@ -19,6 +19,7 @@ async function api(url,body=null) {
   try {
     const res=await fetch(url,{...opts,signal:ctrl.signal,cache:"no-store"});
     if(res.status===401) {
+      stopMonitor();
       $("app").hidden=true; $("pair").hidden=false;
       $("dialog").close(); document.body.classList.remove("zoom");
     }
@@ -57,11 +58,12 @@ function action(box,text,label,fn) {
     $("dialog").close();
     try {await fn()} catch {toast("操作失败，请稍后重试")}
   };
-  box.append(p,b);
+  if(text)box.append(p);
+  box.append(b);
 }
 $("closeBtn").onclick=()=>$("dialog").close();
 $("settingsBtn").onclick=()=>{
-  const box=modal("设备信息"),dl=document.createElement("dl");box.append(dl);
+  const box=modal("设置"),dl=document.createElement("dl");box.append(dl);
   info(dl,[["设备",state.name],["输入",state.mode==="mono"?"单目":"左右双目"],["分辨率",state.size.join(" × ")],
     ["推理",state.model==="off"?"仅拍照":state.model],["历史上限",state.limit+" 张"]]);
   const rotate=document.createElement("button");
@@ -69,11 +71,14 @@ $("settingsBtn").onclick=()=>{
   rotate.textContent=flipped?"恢复原始方向":"画面旋转 180°";
   rotate.onclick=()=>{
     flipped=!flipped;localStorage.setItem("rotate",flipped?"yes":"no");
+    orientLive();
     if(shot){draw();update();historyList()}
     $("dialog").close();
   };
-  box.append(rotate);
-  action(box,"照片暂存在设备内存中，重启服务后会清空。请在可信局域网内使用。","断开本机连接",
+  const debug=document.createElement("a");
+  debug.href="/debug";debug.textContent="DEBUG · 双目标定";
+  box.append(rotate,debug);
+  action(box,"","断开连接",
     async()=>{await api("/api/logout",""); location.reload()});
 };
 $("clear").onclick=()=>action(modal("清空最近拍摄"),"将删除设备内存中的全部照片和深度数据，所有已连接的设备都会受影响。","确认清空",async()=>{
@@ -101,17 +106,19 @@ function reset(){
   $("recent").replaceChildren();$("recent").dataset.ids="";
   $("picture").width=$("heat").width=1;
   $("empty").hidden=false; $("frame").hidden=true;
-  $("history").hidden=$("details").hidden=true;
+  $("details").hidden=true;
+  document.querySelector(".caption").hidden=true;
   $("date").textContent=$("hint").textContent="";
   $("metricTitle").textContent="点位测距";
   $("value").children[0].textContent="—";$("value").children[1].textContent="";
   $("pixel").textContent=""; $("axes").hidden=true;
-  $("note").textContent="点击拍摄，查看指定位置的估算距离。";
+  $("note").textContent="";
   if(document.body.classList.contains("zoom"))$("expandBtn").click();
   change("photo");controls();
 }
 function historyList(){
-  $("history").hidden=!state.shots.length;
+  $("count").textContent=state.shots.length?state.shots.length+" / "+state.limit:"";
+  $("clear").hidden=!state.shots.length;
   const list=$("recent");
   if(list.dataset.ids!==state.shots.map(m=>m.id).join()){
     list.dataset.ids=state.shots.map(m=>m.id).join();
@@ -119,7 +126,7 @@ function historyList(){
     for(const m of state.shots){
       const b=document.createElement("button"),img=new Image();
       img.alt="";img.loading="lazy";img.src=path(m,"preview.jpg");
-      b.dataset.id=m.id;b.append(img,time(m));b.onclick=()=>show(m);list.append(b);
+      b.dataset.id=m.id;b.title=time(m,true);b.append(img,time(m));b.onclick=()=>show(m);list.append(b);
     }
   }
   for(const b of list.children){
@@ -135,9 +142,9 @@ async function refresh(initial=false){
     $("pair").hidden=true; $("app").hidden=false;
     $("name").textContent=s.name;$("mode").textContent=s.mode==="mono"?"单目":"双目";
     $("spec").textContent=s.size.join(" × ")+"  ·  MJPEG";
-    $("status").textContent=!s.ready?"正在启动":!s.online?"相机离线":s.busy?"拍摄中":"设备在线";
+    $("status").textContent=!s.ready?"启动中":!s.online?"离线":s.busy?"忙碌":"在线";
     $("status").classList.toggle("live",s.ready&&s.online);
-    if(!busy&&(initial||!shot||!s.shots.some(m=>m.id===shot.id))){
+    if(!busy&&!$("still").hidden&&(initial||!shot||!s.shots.some(m=>m.id===shot.id))){
       if(s.shots.length)await show(s.shots[0]);else reset();
     }
     historyList();controls();
@@ -155,7 +162,7 @@ $("shoot").onclick=async()=>{
   try{
     const m=await api("/api/capture","");
     state.shots=[m,...state.shots].slice(0,state.limit);
-    await show(m);$("recent").scrollLeft=0;
+    await show(m);$("recent").scrollTop=0;
   } catch(e) {
     toast(e.status===409?"相机忙，请稍后再拍":e.status===503?"拍摄失败，请检查相机连接或占用情况":"设备连接异常，请重试");
   }finally{busy=false;controls();refresh()}
@@ -196,6 +203,7 @@ async function show(m){
     draw();
     $("empty").hidden=true;$("frame").hidden=false;$("details").hidden=false;
     $("date").textContent=time(m,true);
+    document.querySelector(".caption").hidden=false;
     $("near").textContent=m.kind==="metric"?"近 "+(m.low/1000).toFixed(2)+" m":"近";
     $("far").textContent=m.kind==="metric"?(m.high/1000).toFixed(2)+" m 远":"远";
     const rows=[["拍摄时间",time(m,true)],["原图尺寸",[m.width*(m.stereo?2:1),m.height].join(" × ")],
@@ -216,13 +224,11 @@ function change(mode){
   if(shot){
     $("metricTitle").textContent=right?"右镜头":shot.kind==="relative"?"相对远近":values?"距左镜头":"仅照片";
     $("axes").hidden=right||shot.kind!=="metric";
-    $("note").textContent=right?"测距采用左镜头坐标，请切换左图。":shot.kind==="metric"?"单位为米。Z 为光轴深度，弱纹理和反光区域仅供参考。":
-      values?(shot.stereo?"双目匹配支持不足，已切换到相对深度。":"单目模式。")+"百分比越大表示越远，仅适合同图比较。":"本次没有可用的深度数据，原图已保留。";
+    $("note").textContent=right?"左图可测距":shot.kind==="metric"?"":values?"仅表示图内相对远近":"无深度数据";
   }
   buttons.forEach(b=>{b.classList.toggle("selected",b.dataset.tab===mode);b.setAttribute("aria-pressed",b.dataset.tab===mode)});
   $("heat").hidden=$("legend").hidden=mode==="photo";
   $("split").hidden=mode!=="compare";
-  $("hint").textContent=right?"右镜头":mode==="compare"?"拖动分界线":values?(shot.kind==="metric"?"点选画面测距":"点选查看远近"):shot?.stereo?"左镜头":"";
   update();
 }
 buttons.forEach(b=>b.onclick=()=>change(b.dataset.tab));

@@ -7,9 +7,9 @@
 
 // One open stream for the entire calibration burst. Never feed its frames
 // through the depth model, resize the raw JPEG, or change either eye.
-extern "C" Camera *burst_open(const char *device, int fps) try {
+extern "C" Camera *burst_open(const char *device, int fps, int width, int height) try {
     auto cam = std::make_unique<Camera>(device);
-    cam->start(fps);
+    cam->start(fps, width, height);
     return cam.release();
 } catch (const std::exception &e) {
     std::cerr << e.what() << std::endl;
@@ -36,6 +36,29 @@ extern "C" int burst_next(Camera *cam, unsigned char *dst, unsigned capacity,
     std::cerr << e.what() << std::endl;
     return -1;
 }
+
+// Decode one shared half-resolution preview, without touching inference buffers.
+extern "C" int live_bgr(const unsigned char *jpeg, int size, int stereo,
+                        unsigned char *dst, int w, int h) try {
+    cv::Mat input(1, size, CV_8U, const_cast<unsigned char *>(jpeg));
+    cv::Mat pair = cv::imdecode(input, cv::IMREAD_REDUCED_COLOR_2);
+    if (pair.empty() || w > pair.cols || h > pair.rows) return -1;
+    cv::Mat view = pair.colRange(0, stereo ? pair.cols / 2 : pair.cols);
+    cv::Mat out(h, w, CV_8UC3, dst);
+    cv::resize(view, out, out.size(), 0, 0, cv::INTER_LINEAR);
+    return 0;
+} catch (const std::exception &) { return -1; }
+
+extern "C" int live_jpeg(const unsigned char *src, int w, int h,
+                         unsigned char *dst, int capacity) try {
+    cv::Mat image(h, w, CV_8UC3, const_cast<unsigned char *>(src)), small;
+    cv::resize(image, small, {}, .5, .5, cv::INTER_AREA);
+    std::vector<unsigned char> out;
+    if (!cv::imencode(".jpg", small, out, {cv::IMWRITE_JPEG_QUALITY, 60}) ||
+        out.size() > size_t(capacity)) return -1;
+    memcpy(dst, out.data(), out.size());
+    return int(out.size());
+} catch (const std::exception &) { return -1; }
 
 // Fast hints only. Calibration repeats detection on both full-size images.
 extern "C" int inspect_pair(const unsigned char *jpeg, int size, unsigned char *thumb,
