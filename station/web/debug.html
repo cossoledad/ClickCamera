@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双目标定 · ClickCamera</title><link rel="icon" href="/iris.svg">
+<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/debug.css">
+<script defer src="/debug.js"></script></head>
+<body><header><div class="wrap line">
+<a class="brand" href="/"><img width="32" src="/iris.svg" alt="">ClickCamera</a>
+<a href="/">返回相机 ↗</a></div></header>
+<main class="wrap">
+<div class="line title"><h1>双目标定 <span id="mode">DEBUG</span></h1><a href="/board.pdf" target="_blank">A4 棋盘格 ↓</a></div>
+<div class="box">
+<div class="intro">
+<h2>采集原始双目照片</h2>
+<p>棋盘格贴平在硬板上。让两侧镜头都能看见完整棋盘和白边，每个姿势停留约 1 秒。</p>
+<details><summary>如何摆放标定板？</summary>
+<p>按实际大小打印，检查 100 mm 标尺。固定相机和焦距，在约 1–2.3 米处，依次覆盖中心、四边、四角。向左右、上下各倾斜约 20–35°。保留 25–40 个清晰且不同的姿势。</p>
+<p>标定时留空实测距离。另拍一批已知距离的静止棋盘作验证，填写左镜头光心到棋盘中心的直线距离。</p></details>
+<div id="live" class="pairview" hidden></div>
+<p id="feedback"></p>
+</div>
+<form id="settings">
+<fieldset disabled>
+<label>间隔（秒）<input id="interval" type="number" step="0.1" min="0.2" max="5" value="0.2" required></label>
+<label>张数<input id="count" type="number" min="1" max="300" value="150" required></label>
+<label>倒计时（秒）<input id="delay" type="number" min="0" max="30" value="5" required></label>
+<label class="distance">验证专用 · 实测距离（mm）<input id="distance" type="number" min="300" max="10000" placeholder="标定时留空"></label>
+</fieldset>
+<button id="start" class="primary" disabled>连接中…</button>
+<button id="stop" class="primary" type="button" hidden>停止并保留</button>
+<div class="line info"><span id="phase"></span><span id="space"></span></div>
+<progress hidden></progress>
+</form></div>
+<p id="error" role="alert"></p>
+<section>
+<div class="line title"><h2>采集记录</h2><select id="sessions" aria-label="切换批次" hidden></select></div>
+<p id="hint">原图保存在设备上，关闭页面后采集会继续。</p>
+<div id="review" hidden>
+<p id="stats"></p><p>缩略图识别仅供初筛。点图查看原片，勾选后可删除。未检出的照片仍可能有效。</p>
+<div class="actions">
+<button id="similar">选疑似重复</button><button id="missing">选未检出</button><button id="all">全选</button>
+<button id="clearSel">清空选择</button><button id="remove">删除</button><a id="export">导出保留项 ↓</a>
+</div>
+<div id="grid"></div>
+</div></section>
+</main>
+<dialog id="detail"><div class="line"><strong id="caption"></strong><button id="close">关闭 ✕</button></div>
+<div id="full" class="pairview"></div>
+<div class="line"><button id="prev">上一张</button><button id="mark">选中</button><a target="_blank" id="raw">原图 ↗</a><button id="next">下一张</button></div>
+</dialog></body></html>

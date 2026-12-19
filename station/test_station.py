@@ -4,8 +4,12 @@ import json
 import os
 import secrets
 import threading
+import tempfile
 import tomllib
 import unittest
+import io
+import time
+import zipfile
 from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
@@ -40,10 +44,13 @@ class StationTests(unittest.TestCase):
             old = Path.cwd()
             try:
                 os.chdir(ROOT)
-                cls.s = server.Station(opts, cls.code+" "+secrets.token_hex(32))
+                temp = tempfile.TemporaryDirectory()
+                cls.addClassCleanup(temp.cleanup)
+                cls.s = server.Station(opts, cls.code+" "+secrets.token_hex(32), temp.name)
             finally:
                 os.chdir(old)
             engine.return_value.cam = opts["camera"]
+            engine.return_value.stereo = True
             engine.return_value.backend = "test"
             engine.return_value.shoot.side_effect = fake_shot
         cls.s.ready = True
@@ -92,6 +99,47 @@ class StationTests(unittest.TestCase):
         np.testing.assert_array_equal(png, np.arange(12).reshape(3, 4)+990)
         self.assertEqual(self.request("/api/clear", "")[0], 200)
         self.assertEqual(self.request(new+"depth.bin")[0], 404)
+
+    def test_calibration(self):
+        base = "/api/calibration"
+        self.assertEqual(self.request(base)[0], 401)
+        self.assertEqual(self.request(base+"/start", "{}")[0], 401)
+        self.assertTrue(self.request("/board.pdf")[1].startswith(b"%PDF"))
+        self.request("/api/login", self.code)
+        def post(op, **args):
+            return self.request(base+"/"+op, json.dumps(args))
+        self.assertEqual(post("start", interval=199, count=1, delay=0)[0], 400)
+        with patch("recording.Stream") as stream:
+            cam = stream.return_value.__enter__.return_value
+            release = threading.Event()
+            seq = iter(range(10))
+            def read_frame():
+                release.wait(3)
+                i = next(seq)
+                return i, 123+i*66667, b"untouched"
+            cam.next.side_effect = read_frame
+            cam.inspect.return_value = (b"thumb", np.ones((2, 4, 2)))
+            status, raw = post("start", interval=200, count=2, delay=0, distance=1600)
+            self.assertEqual(status, 200)
+            sid = json.loads(raw)["id"]
+            self.assertEqual(self.request("/api/capture", "")[0], 409)
+            release.set()
+            for _ in range(100):
+                if not self.s.recorder.active:
+                    break
+                time.sleep(.02)
+        path = base+"/"+sid+"/"
+        self.assertEqual(self.request(path+"0001-small.jpg")[1], b"thumb")
+        self.assertEqual(post("delete", id=sid, frames=["../x"])[0], 400)
+        self.assertEqual(post("delete", id=sid, frames=["0001"])[0], 200)
+        with zipfile.ZipFile(io.BytesIO(self.request(path+"export.zip")[1])) as z:
+            self.assertEqual(z.namelist(), ["session.json", "0002.jpg"])
+            self.assertEqual(z.read("0002.jpg"), b"untouched")
+            saved = json.loads(z.read("session.json"))
+            self.assertEqual(saved["distance"], 1600)
+            self.assertEqual(saved["frames"][0]["status"], "similar")
+        rec = server.Recorder(self.s.recorder.root, self.s)
+        self.assertEqual(rec.state()["run"], saved)
 
     def test_configuration(self):
         opts = config()

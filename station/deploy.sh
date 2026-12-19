@@ -29,9 +29,10 @@ install)
         python3 -c 'import secrets;print(secrets.randbelow(90000000)+10000000, secrets.token_urlsafe(32))' > "$key"
     fi
     release=$(mktemp -d "$base/releases/$(date +%Y%m%d-%H%M%S)-XXXX")
-    cp -R station/{start.sh,build.sh,camera.cpp,engine.py,server.py,web} \
+    cp -R station/{start.sh,build.sh,camera.cpp,engine.py,server.py,recording.py,web} \
         native/{depth.hpp,stereo.cpp,fusion.cpp} scene/fit.json \
         native/q6a/{compute.hpp,uvc.hpp,sparse.cpp,sparse.comp,probe.cpp,qnn.py} "$release/"
+    cp output/pdf/ClickCamera-A4.pdf "$release/web/board.pdf"
     ln -s "$base/assets"/{py,depth_anything_v2-onnx-w8a16,depth-anything-v2-small.onnx} "$release/"
     chmod +x "$release"/*.sh
     # Web and Python changes can reuse the last native build.

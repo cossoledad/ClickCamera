@@ -1,7 +1,67 @@
 #include "uvc.hpp"
 #include <opencv2/imgproc.hpp>
 #include <opencv2/imgcodecs.hpp>
+#include <opencv2/calib3d.hpp>
 #include <chrono>
+#include <memory>
+
+// One open stream for the entire calibration burst. Never feed its frames
+// through the depth model, resize the raw JPEG, or change either eye.
+extern "C" Camera *burst_open(const char *device, int fps) try {
+    auto cam = std::make_unique<Camera>(device);
+    cam->start(fps);
+    return cam.release();
+} catch (const std::exception &e) {
+    std::cerr << e.what() << std::endl;
+    return nullptr;
+}
+
+extern "C" void burst_close(Camera *cam) { delete cam; }
+
+extern "C" int burst_next(Camera *cam, unsigned char *dst, unsigned capacity,
+                          unsigned *sequence, long long *stamp) try {
+    auto b = cam->next();
+    auto m = cam->buffers.at(b.index);
+    auto p = static_cast<unsigned char *>(m.ptr);
+    bool valid = !(b.flags & V4L2_BUF_FLAG_ERROR) && b.bytesused >= 4 &&
+        b.bytesused <= m.size && b.bytesused <= capacity && p[0] == 255 && p[1] == 216;
+    // QBUF may overwrite bytesused when returning ownership to the driver.
+    int size = valid ? int(b.bytesused) : 0;
+    if (size) memcpy(dst, p, size);
+    *sequence = b.sequence;
+    *stamp = b.timestamp.tv_sec * 1000000LL + b.timestamp.tv_usec;
+    cam->call(VIDIOC_QBUF, &b, "QBUF");
+    return size;
+} catch (const std::exception &e) {
+    std::cerr << e.what() << std::endl;
+    return -1;
+}
+
+// Fast hints only. Calibration repeats detection on both full-size images.
+extern "C" int inspect_pair(const unsigned char *jpeg, int size, unsigned char *thumb,
+                            int capacity, float *corners) try {
+    cv::Mat input(1, size, CV_8U, const_cast<unsigned char *>(jpeg));
+    cv::Mat pair = cv::imdecode(input, cv::IMREAD_REDUCED_COLOR_4);
+    if (pair.size() != cv::Size(760, 380)) return -1;
+    for (int eye = 0; eye < 2; ++eye) {
+        cv::Mat gray, view = pair.colRange(eye * 380, (eye+1) * 380);
+        cv::cvtColor(view, gray, cv::COLOR_BGR2GRAY);
+        std::vector<cv::Point2f> points;
+        if (cv::findChessboardCorners(gray, {6, 9}, points,
+            cv::CALIB_CB_ADAPTIVE_THRESH | cv::CALIB_CB_NORMALIZE_IMAGE)) {
+            int i = eye * 8;
+            for (auto k : {0, 5, 53, 48}) {
+                corners[i++] = points[k].x;
+                corners[i++] = points[k].y;
+            }
+        }
+    }
+    std::vector<unsigned char> out;
+    if (!cv::imencode(".jpg", pair, out, {cv::IMWRITE_JPEG_QUALITY, 78}) ||
+        out.size() > size_t(capacity)) return -1;
+    memcpy(thumb, out.data(), out.size());
+    return int(out.size());
+} catch (const std::exception &) { return -1; }
 
 extern "C" int thumbnail(float *rgb, unsigned char *dst, int capacity) try {
     cv::Mat small, image;

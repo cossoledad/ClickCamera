@@ -35,3 +35,4 @@ dialog{width:min(390px,92vw);padding:18px 24px 26px;color:inherit}dialog::backdr
 #dialogContent .rotate{color:var(--brand)}
 #recent img.flipped{transform:rotate(180deg)}
 @media(max-width:410px){#tabs svg{display:none}#tabs button{padding:8px 12px}#measurement{grid-template-columns:1fr 1.65fr}#axes b{font-size:12px}#value strong{font-size:31px}#spec{font-size:11px}.caption{gap:2px;font-size:11px}}
+.debugLink{font:600 11px system-ui;letter-spacing:.07em;color:var(--soft);padding:10px 6px;text-decoration:none}.debugLink:hover{color:var(--brand)}@media(max-width:370px){#status{font-size:0;gap:0}}

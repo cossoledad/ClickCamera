@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 from engine import Engine, validate
+from recording import Recorder
 
 
 def timed_out():
@@ -42,7 +43,7 @@ def png16(meta, compressed):
 class Station(ThreadingHTTPServer):
     request_queue_size = 24
 
-    def __init__(self, config, credentials):
+    def __init__(self, config, credentials, calibration_dir):
         validate(config)
         opts = config["server"]
         self.net = ipaddress.IPv4Network(opts["network"])
@@ -53,14 +54,20 @@ class Station(ThreadingHTTPServer):
         self.limit = opts["history"]
         self.photos = {}
         self.gate = threading.Lock()
+        self.recorder = Recorder(calibration_dir, self)
         self.failures = deque()
         self.attempt_lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(20)
         self.ready = False
         self.static = {"/": ("text/html", "index.html"), "/app.js": ("text/javascript", "app.js"),
+                       "/debug": ("text/html", "debug.html"), "/debug.js": ("text/javascript", "debug.js"),
+                       "/debug.css": ("text/css", "debug.css"), "/board.pdf": ("application/pdf", "board.pdf"),
                        "/app.css": ("text/css", "app.css"), "/iris.svg": ("image/svg+xml", "iris.svg")}
         for path, (mime, name) in self.static.items():
-            self.static[path] = (mime, Path("web", name).read_bytes())
+            file = Path("web", name)
+            if name == "board.pdf" and not file.exists():
+                file = Path(__file__).resolve().parent.parent / "output/pdf/ClickCamera-A4.pdf"
+            self.static[path] = (mime, file.read_bytes())
         super().__init__(("0.0.0.0", opts["port"]), Handler)
 
     def verify_request(self, request, client):
@@ -147,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200 if s.ready else 503, {"ready": s.ready, "service": "clickcamera"})
         if not self.authenticated():
             return self.reply(401, {})
+        if self.path.startswith("/api/calibration"):
+            return self.calibration_get()
         if self.path == "/api/state":
             cam = s.engine.cam
             return self.reply(200, dict(name=cam["name"], mode=cam["mode"], model=s.engine.backend,
@@ -168,6 +177,54 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, png16(m, depth), "image/png")
         return self.reply(404, {})
 
+    def calibration_get(self):
+        rec = self.server.recorder
+        match = re.fullmatch(r"/api/calibration(?:/(\d{8}-\d{6}-[a-f0-9]{8})(?:/(export\.zip|\d{4}(?:-small)?\.jpg))?)?", self.path)
+        if not match:
+            return self.reply(404, {})
+        sid, name = match.groups()
+        if name is None:
+            return self.reply(200, rec.state(sid))
+        if sid not in rec.sessions:
+            return self.reply(404, {})
+        if name == "export.zip":
+            try:
+                return rec.export(sid, self)
+            except RuntimeError as exc:
+                return self.reply(409, {"error": str(exc)})
+        try:
+            return self.reply(200, (rec.root/sid/name).read_bytes(), "image/jpeg")
+        except FileNotFoundError:
+            return self.reply(404, {})
+
+    def calibration_post(self):
+        rec = self.server.recorder
+        length = self.headers.get("Content-Length", "")
+        if not length.isdigit() or len(length) > 5 or not 0 < int(length) <= 8192:
+            return self.reply(400, {})
+        try:
+            opts = json.loads(self.rfile.read(int(length)))
+            if not isinstance(opts, dict):
+                return self.reply(400, {})
+            if self.path == "/api/calibration/start":
+                return self.reply(200, {"id": rec.start(opts)})
+            sid = opts.get("id")
+            if not isinstance(sid, str) or sid not in rec.sessions:
+                return self.reply(404, {})
+            if self.path == "/api/calibration/stop":
+                rec.cancel(sid)
+            elif self.path == "/api/calibration/delete":
+                rec.remove(sid, opts.get("frames"))
+            else:
+                return self.reply(404, {})
+            return self.reply(200, {})
+        except ValueError as exc:
+            return self.reply(400, {"error": str(exc)})
+        except RuntimeError as exc:
+            return self.reply(409, {"error": str(exc)})
+        except OSError:
+            return self.reply(507, {"error": "请检查存储权限，并至少留出 1 GiB 可用空间。"})
+
     def do_POST(self):
         s = self.server
         if (not self.valid_host() or self.headers.get("X-ClickCamera") != "1" or
@@ -182,6 +239,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {}, Set_Cookie=f"cc_device={s.token}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Strict")
         if not self.authenticated():
             return self.reply(401, {})
+        if self.path.startswith("/api/calibration/"):
+            return self.calibration_post()
         if self.path == "/api/logout":
             return self.reply(200, {}, Set_Cookie="cc_device=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
         if self.path not in ("/api/capture", "/api/clear"):
@@ -222,10 +281,11 @@ if __name__ == "__main__":
     if args.check:
         validate(settings)
         Engine(settings)
-        for filename in ("index.html", "app.js", "app.css", "iris.svg"):
+        for filename in ("index.html", "app.js", "app.css", "iris.svg",
+                         "debug.html", "debug.js", "debug.css", "board.pdf"):
             if not Path("web", filename).stat().st_size:
                 raise ValueError(filename)
     else:
-        with Station(settings, args.key.read_text()) as station:
+        with Station(settings, args.key.read_text(), args.config.resolve().parent / "calibration") as station:
             threading.Thread(target=station.prepare, daemon=True).start()
             station.serve_forever()

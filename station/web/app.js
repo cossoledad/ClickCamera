@@ -31,6 +31,7 @@ $("login").onsubmit=async e=>{
   $("loginError").textContent="";
   try {
     await api("/api/login",$("pin").value); $("pin").value="";
+    if(location.hash==="#debug"){location.replace("/debug");return}
     await refresh(true);
   } catch(err) {
     $("loginError").textContent=err.status===429?"尝试过多，请稍后再试":err.status===403?"访问码不正确":"无法连接，请检查网络";

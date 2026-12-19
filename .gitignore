@@ -25,3 +25,8 @@ native/q6a/cost
 native/q6a/results/
 native/q6a/*.log
 private/
+calibration/**/*.jpg
+calibration/**/*.zip
+calibration/**/session.json
+calibration/**/report.json
+calibration/**/fit.candidate.json
