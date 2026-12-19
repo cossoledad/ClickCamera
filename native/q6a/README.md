@@ -1,5 +1,7 @@
 # Q6A 双目深度实测
 
+[真机采集测试与复测步骤](CAPTURE.md) 使用 V4L2 读取 3040 × 1520 MJPEG 双目帧，可独立验证相机和解码速度。
+
 **新实验**　[GPU 稀疏匹配与 NPU 并行](SPARSE.md) 已在板端 `~/clickcamera-q6a/sparse-test` 跑通，三组图中位耗时 115–124 ms。下文记录早期 SGBM 基线和 GPU 单项测试。
 
 Radxa Dragon Q6A，QCS6490，Ubuntu 24.04.5 arm64，内核 7.0.11-7-qcom。使用普通用户的 FastRPC 和 Mesa Turnip。测试文件位于板上 `~/clickcamera-q6a`，不需要 sudo、系统安装或后台服务。现有 Win32 应用默认参数不变。

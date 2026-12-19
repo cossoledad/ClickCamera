@@ -20,6 +20,7 @@ onnxruntime_profile__*.json
 native/q6a/py/
 native/q6a/depth_anything_v2-onnx-w8a16/
 native/q6a/check_sparse
+native/q6a/capture
 native/q6a/cost
 native/q6a/results/
 native/q6a/*.log
