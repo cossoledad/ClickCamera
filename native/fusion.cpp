@@ -165,12 +165,12 @@ Values calibrate(const Mat1f &level, const Anchors &a, std::vector<Sample> &samp
 struct Grid {
     static constexpr int side = 77, slices = 49;
     Mat_<Vec2f> data = Mat_<Vec2f>(slices, side *side, Vec2f(0, 0));
-    void smooth(bool local = false) {
+    void smooth(double spatial, double range, int width = 29, int depth = 15) {
         for (int i = 0; i < slices; i++) {
             Mat plane(side, side, CV_32FC2, data.ptr(i));
-            GaussianBlur(plane, plane, {29, 29}, local ? 1.4 : 3.5, 0, BORDER_CONSTANT);
+            GaussianBlur(plane, plane, {width, width}, spatial, 0, BORDER_CONSTANT);
         }
-        GaussianBlur(data, data, {1, 15}, local ? 1.1 : 1.8, 0, BORDER_CONSTANT);
+        GaussianBlur(data, data, {1, depth}, range, 0, BORDER_CONSTANT);
     }
     Vec2f sample(float x, float y, float z) const {
         int i = int(x), j = int(y), k = std::min(int(z), slices - 2);
@@ -234,12 +234,115 @@ void refineSparse(const Mat1f &level, const std::vector<Sample> &samples, Mat1f 
                     Vec2f(w, w * delta * locality * locality * locality);
             }
     });
-    correction.smooth(true);
+    correction.smooth(1.4, 1.1);
     parallel_for_(Range(0, level.rows), [&](const Range &rows) {
         for (int y = rows.start; y < rows.end; ++y)
             for (int x = 0; x < level.cols; ++x) {
                 auto v = correction.sample(x / 10.f, y / 10.f, level(y, x) * 48);
                 model(y, x) += v[1] / (v[0] + .004f);
+            }
+    });
+}
+
+// Robust local depth estimates for small surfaces. Require a cluster spanning
+// both image axes: votes from one foreground edge should not fill a wall.
+struct DepthCluster {
+    float mass = 0, depth = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0;
+    void add(float w, float z, int dx, int dy) {
+        mass += w;
+        depth += w * z;
+        x += w * dx;
+        y += w * dy;
+        xx += w * dx * dx;
+        yy += w * dy * dy;
+        xy += w * dx * dy;
+    }
+    void merge(const DepthCluster &other) {
+        mass += other.mass;
+        depth += other.depth;
+        x += other.x;
+        y += other.y;
+        xx += other.xx;
+        yy += other.yy;
+        xy += other.xy;
+    }
+    // Smaller eigenvalue of the weighted 2D covariance, in squared grid pixels.
+    float spread() const {
+        float a = (xx - x * x / mass) / mass, b = (yy - y * y / mass) / mass;
+        float c = (xy - x * y / mass) / mass;
+        return .5f * (a + b - std::hypot(a - b, 2 * c));
+    }
+};
+
+void refineCompactSurfaces(const Mat1f &level, const std::vector<Sample> &samples, Mat1f &model) {
+    // The wide pass stabilizes large areas. Here, search within 50 pixels of
+    // the 760-wide grid and combine four adjacent 2.5% log-depth bins.
+    constexpr int radius = 50, depthBins = 256, window = 4;
+    constexpr float sigma = 22.f, range = .027f;
+    constexpr int side = (Grid::side * 10 + radius - 1) / radius;
+    // Each search visits at most nine cells.
+    std::vector<std::vector<Sample>> cells(side * side);
+    for (auto s : samples)
+        cells[(s.y / radius) * side + s.x / radius].push_back(s);
+    Grid votes;
+    parallel_for_(Range(0, Grid::side), [&](const Range &rows) {
+        for (int j = rows.start; j < rows.end; ++j) {
+            int y = std::min(10 * j, level.rows - 1);
+            for (int i = 0; i < Grid::side; ++i) {
+                int x = std::min(10 * i, level.cols - 1);
+                float center = level(y, x), total = 0;
+                std::array<DepthCluster, depthBins> hist{};
+                for (int row = std::max(0, y / radius - 1); row <= std::min(side - 1, y / radius + 1); ++row)
+                    for (int col = std::max(0, x / radius - 1); col <= std::min(side - 1, x / radius + 1); ++col)
+                        for (auto [sx, sy, t] : cells[row * side + col]) {
+                            int dx = x - sx, dy = y - sy, dist = dx * dx + dy * dy;
+                            if (dist > radius * radius) continue;
+                            float dl = (center - level(sy, sx)) / range;
+                            if (std::abs(dl) > 2) continue;
+                            int bin = cvRound(t / .025f) + 80;
+                            if (bin < 0 || bin >= depthBins) continue;
+                            float w = std::exp(-.5f * (dist / (sigma * sigma) + dl * dl));
+                            hist[bin].add(w, t, dx, dy);
+                            total += w;
+                        }
+                if (total < 5) continue;
+                float sum = 0, best = 0;
+                int end = 0;
+                for (int k = 0; k < depthBins; ++k) {
+                    sum += hist[k].mass;
+                    if (k >= window) sum -= hist[k - window].mass;
+                    if (sum > best) {
+                        end = k;
+                        best = sum;
+                    }
+                }
+                if (best <= 5 || best < .5f * total) continue;
+                DepthCluster peak;
+                for (int k = std::max(0, end - window + 1); k <= end; ++k)
+                    peak.merge(hist[k]);
+                float target = peak.depth / peak.mass;
+                float delta = std::abs(target - model(y, x));
+                auto ramp = [](float t) { return std::clamp(t, 0.f, 1.f); };
+                float spread = peak.spread();
+                float area = ramp((spread - 12) / 40);
+                // Narrow clusters need stronger agreement. Fade distant votes
+                // as disparity decreases, and reject large unsupported jumps.
+                float thin = ramp((spread - 1) / 6) * ramp((peak.mass / total - .8f) / .15f);
+                float w = ramp((peak.mass - 5) / 5) * ramp((peak.mass / total - .5f) / .2f) *
+                          std::max(area, thin) * ramp((.57f - delta) / .1f) *
+                          ramp(3.6f - std::exp(target));
+                votes.data(cvRound(center * 48), j * Grid::side + i) = Vec2f(w, w * target);
+            }
+        }
+    });
+    votes.smooth(1.35, .75, 11, 7);
+    parallel_for_(Range(0, level.rows), [&](const Range &rows) {
+        for (int y = rows.start; y < rows.end; ++y)
+            for (int x = 0; x < level.cols; ++x) {
+                auto v = votes.sample(x / 10.f, y / 10.f, level(y, x) * 48);
+                if (v[0] <= .035f) continue;
+                float w = std::min(1.f, (v[0] - .035f) / .16f);
+                model(y, x) += w * w * (3 - 2 * w) * (v[1] / v[0] - model(y, x));
             }
     });
 }
@@ -271,7 +374,7 @@ void fuse(const Mat1f &relative, const Anchors &a, Result &result) {
     }
     checkCount(good, std::max(60, 200 / (a.spacing * a.spacing)));
     result.support = double(good) / level.total();
-    grid.smooth();
+    grid.smooth(3.5, 1.8);
     parallel_for_(Range(0, level.rows), [&](const Range &rows) {
         for (int y = rows.start; y < rows.end; y++)
             for (int x = 0; x < level.cols; x++) {
@@ -279,7 +382,10 @@ void fuse(const Mat1f &relative, const Anchors &a, Result &result) {
                 model(y, x) += v[1] / (v[0] + .45f);
             }
     });
-    if (a.spacing > 1) refineSparse(level, samples, model);
+    if (a.spacing > 1) {
+        refineSparse(level, samples, model);
+        refineCompactSurfaces(level, samples, model);
+    }
     exp(model, model);
     resize(model, result.z, {1520, 1520}, 0, 0, INTER_LINEAR);
 }
