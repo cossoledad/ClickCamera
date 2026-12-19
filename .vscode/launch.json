@@ -1,0 +1,28 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "ClickCamera · Win32 深度 (Release)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}\\native\\build\\Release\\ClickCamera.exe",
+      "cwd": "${workspaceFolder}\\native\\build\\Release",
+      "preLaunchTask": "ClickCamera · 编译 Win32",
+      "console": "internalConsole"
+    },
+    {
+      "name": "ClickCamera · 双目深度 Demo",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/demo.py",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "subProcess": false
+    }
+  ]
+}

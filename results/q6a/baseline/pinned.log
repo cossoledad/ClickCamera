@@ -1,0 +1,34 @@
+[0;93m2026-12-19 15:48:20.790143367 [W:onnxruntime:Default, device_discovery.cc:325 DiscoverDevicesForPlatform] GPU device discovery failed: device_discovery.cc:92 ReadFileContents Failed to open file: "/sys/class/drm/card1/device/vendor"[m
+model depth_anything_v2-onnx-w8a16/depth_anything_v2_onnx/rhs_ctx.onnx
+[0;93m2026-12-19 15:48:20.884805331 [W:onnxruntime:, qnn_execution_provider.cc:963 QnnEp] File mapped weights feature is only available on Windows arm64 devices for QNN API versions >= 2.32. Feature will be disabled by default[m
+[0;93m2026-12-19 15:48:20.884904340 [W:onnxruntime:, ep_context_io_dispatch.cc:20 EpContextIoDispatch] ORT runtime API version is below 28 (v1.28). EPContext encryption callbacks are unavailable; upgrade to onnxruntime >= 1.28 to enable.[m
+[0;93m2026-12-19 15:48:20.893393554 [W:onnxruntime:Default, qnn_backend_manager.cc:341 operator()] Using existing ADSP_LIBRARY_PATH setting of <project>/py/onnxruntime_qnn, which may cause the HTP backend to fail.[m
+<sdk>/QAIRT/SRC/SNPE_SRC/avante-tools/prebuilt/dsp/hexagon-sdk-5.5.5/ipc/fastrpc/rpcmem/src/rpcmem_android.c:38:dummy call to rpcmem_init, rpcmem APIs will be used from libxdsprpc
+init_s 0.2853460190817714 ['QNNExecutionProvider', 'CPUExecutionProvider']
+reference.jpg decode_ms 30.227500945329666
+stereo/htp/fuse/total ms [476.53 107.44  34.2  513.83]
+stereo/htp/fuse/total ms [515.46 104.65  30.18 547.81]
+stereo/htp/fuse/total ms [494.41 105.5   34.74 531.52]
+stereo/htp/fuse/total ms [517.98 105.69  31.6  551.93]
+stereo/htp/fuse/total ms [509.12 105.33  33.56 545.04]
+stereo/htp/fuse/total ms [482.21 101.92  32.12 516.75]
+p50 [509.12 105.33  32.12 545.04]
+bed.jpg decode_ms 28.579041128978133
+stereo/htp/fuse/total ms [653.65 102.11  30.   686.09]
+stereo/htp/fuse/total ms [587.72 104.78  29.87 619.89]
+stereo/htp/fuse/total ms [615.44 105.35  29.2  646.73]
+stereo/htp/fuse/total ms [604.94 105.45  29.56 636.89]
+stereo/htp/fuse/total ms [655.3   99.05  34.66 692.31]
+stereo/htp/fuse/total ms [603.34 100.94  29.81 635.41]
+p50 [604.94 104.78  29.81 636.89]
+door.jpg decode_ms 28.753253864124417
+stereo/htp/fuse/total ms [543.96 104.46  37.47 583.81]
+stereo/htp/fuse/total ms [532.83 101.85  31.27 566.63]
+stereo/htp/fuse/total ms [500.62 102.01  49.94 552.93]
+stereo/htp/fuse/total ms [510.83 105.07  28.8  541.84]
+stereo/htp/fuse/total ms [530.56 105.15  36.79 569.86]
+stereo/htp/fuse/total ms [511.51 102.8   48.36 562.25]
+p50 [511.51 102.8   36.79 562.25]
+provider kernel counts (all runs) Counter({'QNNExecutionProvider': 18})
+CPU ops Counter()
+<sdk>/QAIRT/SRC/SNPE_SRC/avante-tools/prebuilt/dsp/hexagon-sdk-5.5.5/ipc/fastrpc/rpcmem/src/rpcmem_android.c:42:dummy call to rpcmem_deinit, rpcmem APIs will be used from libxdsprpc

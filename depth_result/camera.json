@@ -1,0 +1,30 @@
+{
+  "size": [
+    1520,
+    1520
+  ],
+  "f": 3896.5538089854995,
+  "cx": 760.7621977549992,
+  "cy": 753.0234148667633,
+  "k": [
+    0.0,
+    0.0
+  ],
+  "right": [
+    0.11997850974897885,
+    0.0022258626613707744,
+    0.000450259732712482
+  ],
+  "coverage": 0.05055747922437673,
+  "module": {
+    "baseline_mm": 120.0,
+    "nominal_focal_mm": 8.0,
+    "nominal_fov_deg": 36.0,
+    "fov_axis": "unspecified",
+    "focus": "manual",
+    "projection": "pinhole",
+    "tile_pitch_mm": 100.0
+  },
+  "horizontal_fov_deg": 22.073290334827266,
+  "diagonal_fov_deg_centered": 30.841341375272616
+}

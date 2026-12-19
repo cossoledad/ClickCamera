@@ -1,0 +1,9 @@
+{
+  "baseline_mm": 120.0,
+  "nominal_focal_mm": 8.0,
+  "nominal_fov_deg": 36.0,
+  "fov_axis": "unspecified",
+  "focus": "manual",
+  "projection": "pinhole",
+  "tile_pitch_mm": 100.0
+}

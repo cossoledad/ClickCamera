@@ -1,0 +1,4 @@
+Turnip Adreno (TM) 643
+reference.jpg 50 stereo/gpu ms p50 p95 [[35.64, 22.08], [37.75, 22.77]]
+bed.jpg 50 stereo/gpu ms p50 p95 [[40.65, 24.48], [41.96, 25.52]]
+door.jpg 50 stereo/gpu ms p50 p95 [[38.74, 23.73], [42.35, 24.96]]

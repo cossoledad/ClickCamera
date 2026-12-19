@@ -1,0 +1,13 @@
+[0 Turnip Adreno (TM) 643]  queueC=0[1]  queueT=0[1]  prefer-slm=0  rebar=1  r-score=13
+[0 Turnip Adreno (TM) 643]  fp16-p/s/u/a=1/1/0/1  int8-p/s/u/a=1/0/0/1  bf16-p/s=1/0
+[0 Turnip Adreno (TM) 643]  subgroup=128(64~128)  ops=1/1/1/1/1/1/1/1/1/1
+[0 Turnip Adreno (TM) 643]  fp16-cm=0  int8-cm=0  bf16-cm=0  fp8-cm=0  fp6-cm=0  fp4-cm=0
+Vulkan enabled True
+vkWaitForFences failed -4
+Traceback (most recent call last):
+  File "<project>/infer.py", line 63, in <module>
+    y = infer()
+        ^^^^^^^
+  File "<project>/infer.py", line 57, in infer
+    raise RuntimeError(f"ncnn inference failed: {rc}")
+RuntimeError: ncnn inference failed: -1

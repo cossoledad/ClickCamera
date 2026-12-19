@@ -1,0 +1,16 @@
+#version 450
+// Independent benchmark of winner-take-all Census matching, without SGBM aggregation.
+layout(local_size_x=64) in;
+layout(std430, binding=0) buffer Data { uint words[]; };
+void main() {
+    const uint N = 380 * 380;
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= N) return;
+    uint x = i % 380, best = 32, winner = 0;
+    uint a = words[i];
+    for (uint d = 11; d <= min(x, 282u); ++d) {
+        uint cost = bitCount(a ^ words[N + i - d]);
+        if (cost < best) { best = cost; winner = d; }
+    }
+    words[2*N+i] = winner;
+}

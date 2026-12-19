@@ -1,0 +1,165 @@
+[0;93m2026-12-19 15:40:12.188300576 [W:onnxruntime:Default, device_discovery.cc:325 DiscoverDevicesForPlatform] GPU device discovery failed: device_discovery.cc:92 ReadFileContents Failed to open file: "/sys/class/drm/card1/device/vendor"[m
+[0;93m2026-12-19 15:40:12.232895139 [W:onnxruntime:, qnn_execution_provider.cc:963 QnnEp] File mapped weights feature is only available on Windows arm64 devices for QNN API versions >= 2.32. Feature will be disabled by default[m
+[0;93m2026-12-19 15:40:12.232974459 [W:onnxruntime:, ep_context_io_dispatch.cc:20 EpContextIoDispatch] ORT runtime API version is below 28 (v1.28). EPContext encryption callbacks are unavailable; upgrade to onnxruntime >= 1.28 to enable.[m
+[0;93m2026-12-19 15:40:12.984099293 [W:onnxruntime:Default, qnn_backend_manager.cc:341 operator()] Using existing ADSP_LIBRARY_PATH setting of <project>/py/onnxruntime_qnn, which may cause the HTP backend to fail.[m
+<sdk>/QAIRT/SRC/SNPE_SRC/avante-tools/prebuilt/dsp/hexagon-sdk-5.5.5/ipc/fastrpc/rpcmem/src/rpcmem_android.c:38:dummy call to rpcmem_init, rpcmem APIs will be used from libxdsprpc
+ # LIBNATIVE: No alternate configuration present in libnative_tls.conf or from LIBNATIVE_CONFIG environment variable - using default thread-local behavior.
+[0;93m2026-12-19 15:40:18.661524956 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_135` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.661589797 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_135': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.664050911 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.664099086 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.677159471 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_138` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.677222334 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_138': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.679455017 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_1` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.679496005 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_1': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.692049116 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_141` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.692107708 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_141': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.694383932 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.694429034 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_2': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.707124171 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_145` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.707185992 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_145': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.709372323 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_3` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.709412530 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_3': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.721675703 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_148` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.721730492 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_148': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.723446215 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_4` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.723483922 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_4': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.733529671 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_151` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.733584773 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_151': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.735354243 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_5` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.735392784 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_5': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.744979434 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_154` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.745031932 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_154': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.746606930 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_6` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.746641929 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_6': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.755457668 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_157` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.755511103 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_157': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.757072872 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_7` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.757108288 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_7': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.766224225 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_160` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.766276463 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_160': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.767747506 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_8` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.767780421 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_8': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.777228795 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_163` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.777282178 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_163': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.778761711 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_9` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.778791085 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_9': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.788236594 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_166` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.788287738 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_166': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.789777010 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_10` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.789809196 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_10': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.799376211 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_169` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.799428397 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_169': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.800782778 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_11` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.800810172 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_11': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.872521616 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_135_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.872573125 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_135': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.873918183 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.873941932 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.881752966 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_138_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.881846348 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_138': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.883104273 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_1_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.883131095 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_1': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.890867080 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_141_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.890914526 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_141': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.892158598 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_2_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.892184274 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_2': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.900170562 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_145_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.900216654 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_145': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.901476299 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_3_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.901501506 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_3': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.909630081 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_148_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.909677684 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_148': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.910951130 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_4_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.910975972 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_4': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.918744612 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_151_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.918789558 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_151': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.920057015 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_5_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.920086545 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_5': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.928123352 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_154_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.928199339 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_154': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.929443463 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_6_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.929468514 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_6': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.937613547 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_157_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.937660316 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_157': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.938916836 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_7_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.938942929 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_7': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.947391128 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_160_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.947438991 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_160': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.948677751 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_8_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.948702489 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_8': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.957105065 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_163_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.957153814 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_163': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.958394240 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_9_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.958419291 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_9': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.967131596 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_166_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.967180084 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_166': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.968426447 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_10_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.968457384 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_10': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.977264113 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_MatMul_169_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.977330569 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_MatMul_169': Failed to add node.[m
+[0;93m2026-12-19 15:40:18.978578911 [W:onnxruntime:, qnn_model_wrapper.cc:581 CreateQnnNode] QNN.backendValidateOpConfig() failed for node `node_scaled_dot_product_attention_11_2` of type `MatMul` with error code 3110
+[m
+[0;93m2026-12-19 15:40:18.978603442 [W:onnxruntime:, qnn_execution_provider.cc:1850 LogNodeSupport] QNN EP does not support OrtNodeUnit for MatMul node 'node_scaled_dot_product_attention_11': Failed to add node.[m
+[0;93m2026-12-19 15:40:31.589024113 [W:onnxruntime:, session_state.cc:1327 VerifyEachNodeIsAssignedToAnEp] Some nodes were not assigned to the preferred execution providers which may or may not have an negative impact on performance. e.g. ORT explicitly assigns shape related ops to CPU to improve perf.[m
+[0;93m2026-12-19 15:40:31.589084840 [W:onnxruntime:, session_state.cc:1329 VerifyEachNodeIsAssignedToAnEp] Rerunning with verbose output on a non-minimal build will show node assignments.[m
+init_s 19.39603796810843 ['QNNExecutionProvider', 'CPUExecutionProvider']
+tensor(uint16) [1, 3, 518, 518]
+0 ms 802.52 0.06225146 8.2228155
+1 ms 766.81 0.06225146 8.2228155
+2 ms 754.39 0.06225146 8.2228155
+3 ms 755.64 0.06225146 8.2228155
+4 ms 762.99 0.06225146 8.2228155
+5 ms 771.89 0.06225146 8.2228155
+6 ms 763.6 0.06225146 8.2228155
+provider kernel counts (all runs) Counter({'CPUExecutionProvider': 672, 'QNNExecutionProvider': 175})
+CPU ops Counter({'DequantizeLinear': 336, 'MatMul': 168, 'QuantizeLinear': 168})
+median_ms 763.2913973648101
+<sdk>/QAIRT/SRC/SNPE_SRC/avante-tools/prebuilt/dsp/hexagon-sdk-5.5.5/ipc/fastrpc/rpcmem/src/rpcmem_android.c:42:dummy call to rpcmem_deinit, rpcmem APIs will be used from libxdsprpc

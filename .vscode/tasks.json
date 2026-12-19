@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "ClickCamera · 配置 Win32",
+      "type": "process",
+      "command": "cmake",
+      "args": ["-S", "native", "-B", "native/build", "-A", "x64"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "ClickCamera · 编译 Win32",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "native/build", "--config", "Release", "--parallel"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": "ClickCamera · 配置 Win32",
+      "problemMatcher": "$msCompile"
+    }
+  ]
+}

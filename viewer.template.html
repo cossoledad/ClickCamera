@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>相机距离与三维坐标</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#152833;--muted:#506776;--teal:#00685e}
+body{font:15px/1.55 "Microsoft YaHei",sans-serif;background:#f5f7f7;margin:0;color:var(--ink);font-variant-numeric:tabular-nums}
+main{width:min(1360px,97%,calc(175vh + 160px));padding:20px 16px 32px;margin:auto}
+header,.tools,.caption,.bar,.row,footer,.chips{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:26px;margin:0 0 2px;letter-spacing:.02em}
+.small,footer,summary{font-size:13px;color:var(--muted)}
+select,button{color:var(--ink);font:inherit;padding:6px 12px;border:1px solid #c6d1d5;border-radius:7px;background:white;cursor:pointer}
+button:hover,button.on{border-color:var(--teal);color:var(--teal);background:#ebf6f2}
+.tools{flex-wrap:wrap;gap:9px;font-size:14px}
+label{display:flex;align-items:center;gap:5px}
+input{accent-color:var(--teal)}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.caption{margin:14px 0 7px;font-size:16px;font-weight:bold}
+.pic{position:relative;aspect-ratio:1;overflow:hidden;background:#112a43;border-radius:8px;cursor:crosshair;touch-action:manipulation;outline-offset:2px}
+canvas{display:block;width:100%;height:100%}
+.marker,.pointer{position:absolute;pointer-events:none;transform:translate(-50%,-50%);border:2px solid white;border-radius:50%;box-shadow:0 1px 5px #0007}
+.marker{display:grid;place-items:center;font:bold 13px Arial;color:white;background:#142732ee;width:24px;height:24px}
+.pointer{height:18px;width:18px;border:2px solid #fff;outline:1px solid #001521;background:#ffffff29}
+.pointer:before,.pointer:after{content:"";position:absolute;left:50%;top:50%;width:30px;height:1px;background:white;transform:translate(-50%,-50%);box-shadow:0 0 2px #000}
+.pointer:after{transform:translate(-50%,-50%) rotate(90deg)}
+#scale{display:flex;align-items:center;font-size:12px;color:var(--muted);font-weight:500;gap:8px;width:64%}
+#ramp{position:relative;background:linear-gradient(90deg,#ff9843,#fadd77,#6ad7b4,#289cb4,#335da0,#22204b);height:10px;border-radius:3px;flex:1}
+#scale span{white-space:nowrap}
+#tick{position:absolute;top:-4px;height:18px;background:white;border:1px solid #203641;width:4px}
+.bar{background:white;border:1px solid #dae3e5;margin:14px 0 10px;border-radius:9px;padding:12px 18px;display:grid;grid-template-columns:1.25fr 1.15fr repeat(3,1fr) 1.45fr}
+.bar b{display:block;font-size:22px;font-family:Arial,'Microsoft YaHei';letter-spacing:.01em}
+.bar .primary b{color:var(--teal)}
+.bar div:last-child b{font-size:16px;line-height:34px}
+.bar span{display:block;color:var(--muted);font-size:13px}
+.chips{gap:8px;flex-wrap:wrap}
+.chips button{font-size:14px;flex:auto;white-space:nowrap;padding:8px}
+.chips b{margin:0 8px 0 0;font-family:Arial}
+.chips strong{margin-left:10px}
+footer{margin:14px 0 0;align-items:start}
+details{margin-top:10px;color:var(--muted);font-size:14px}
+summary{cursor:pointer;font-weight:bold}
+p{margin:7px 0}
+.print,.key{display:none}
+body.poster main{width:1410px;padding:28px 42px}
+.poster header{border-bottom:1px solid #b8c9ce;padding-bottom:16px}
+.poster .live,.poster .pointer,.poster #tick,.poster .bar,.poster details,.poster .tools{display:none}
+.poster .print{display:block}
+.poster .key{display:flex;font-size:16px;justify-content:space-between;gap:12px;margin:16px 0 0}
+.key div{flex:1;padding:9px 14px;border-left:3px solid #1c726d;background:white}
+.key b{font-family:Arial;margin-right:9px}
+.key strong{display:block;font:600 25px/1.6 Arial}
+.poster h1{font-size:32px}
+.poster .small,.poster footer{font-size:16px}
+.poster .caption{font-size:18px;margin:13px 0 8px}
+.poster #scale{font-size:15px}
+.poster .marker{font-size:16px;width:29px;height:29px}
+.poster footer{margin-top:17px;border-top:1px solid #cbd7da;padding-top:12px}
+@media(max-width:960px){
+body:not(.poster) header,footer{flex-wrap:wrap}
+main{padding:12px 6px}.bar{grid-template-columns:repeat(3,1fr);padding:10px;gap:7px}.bar b{font-size:18px}
+.panels{gap:10px}.marker{width:19px;height:19px;font-size:11px}
+}
+@media(max-width:690px){
+.panels{grid-template-columns:1fr;gap:0}.bar{position:sticky;bottom:3px;z-index:4;box-shadow:0 3px 15px #1232}.bar div:last-child b{font-size:13px;line-height:27px}.bar span{font-size:11px}
+h1{font-size:22px}.tools{font-size:12px}.chips button{font-size:13px;padding:6px}.caption{font-size:14px}.small{font-size:12px}
+}
+</style>
+<main>
+<header><div><h1>相机距离与三维坐标</h1><div class="small">左图像素对齐　·　1520 × 1520　·　<span id="method">按 10 cm × 10 cm 砖格估算</span></div></div>
+<div class="tools">
+<select id="origin" aria-label="坐标原点"><option>左镜头光心</option><option>两镜头中点</option></select>
+<select id="mode" aria-label="图层"><option>直线距离 D</option><option>光轴深度 Z</option><option>估算来源</option></select>
+<label><input type="checkbox" id="strict">只看双目支持点</label>
+<label><input type="checkbox" id="marks" checked>示例点</label>
+</div><div class="print" style="text-align:right">从左镜头光心出发<br><span class="small">近处为暖色，远处为冷色</span></div>
+</header>
+<div class="panels">
+<div><div class="caption">左镜头原图<span class="small live" id="guide">移动查看 · 单击锁定 · 方向键微调</span><span class="small print">保留原始方向</span></div>
+<div class="pic" tabindex="0" aria-label="左镜头图像"><canvas id="photo"></canvas><div class="pointer"></div></div></div>
+<div><div class="caption"><span id="title">直线距离 D</span><div id="scale"><span id="nearLabel"></span><div id="ramp"><i id="tick"></i></div><span id="farLabel"></span></div></div>
+<div class="pic" tabindex="0" aria-label="彩色距离图"><canvas id="map"></canvas><div class="pointer"></div></div></div>
+</div>
+<div class="bar" aria-live="polite"><div><span>左图像素 (u, v)</span><b id="uv"></b></div><div class="primary"><span>直线距离 D / m</span><b id="dist"></b></div><div><span>向右 X / m</span><b id="px"></b></div><div><span>向下 Y / m</span><b id="py"></b></div><div><span>向前 Z / m</span><b id="pz"></b></div><div><span>估算来源</span><b id="type"></b></div></div>
+<div class="chips live" id="choices"></div><div class="key" id="key"></div>
+<footer><span>约 __COVERAGE__ 的像素有双目匹配支持，<span id="completion">其余按砖墙、其他平面或物体轮廓补全。</span>遮挡和透明物体的误差可能较大。</span><span>基线 __BASELINE__ mm · 无畸变模型 · 未加固定偏移</span></footer>
+<details><summary>坐标定义与使用说明</summary>
+<p>左上角为像素 (0, 0)。X 向右，Y 向下，Z 沿左镜头光轴向前。D = √(X² + Y² + Z²)。切换到两镜头中点时，坐标轴方向保持不变。</p>
+<p>砖缝间距按 10 厘米计算。固定两镜头间距 __BASELINE__ mm，采用无畸变针孔模型，左镜头有效焦距约 __FOCAL__ 像素。模组标称 8 mm、36°，当前画面的焦距由砖格和双目对应点拟合。手动调焦或改变裁切后需复核。</p>
+<p id="explanation">双目支持点通过左右一致性、邻域和几何筛选，并与局部模型融合。砖墙区域按射线与砖墙平面求交。其他平面依据结构边缘和视差推算。物体粗估包含手工轮廓和附近深度外推。颜色与小数位不代表测量精度。</p>
+<p>单击任意位置锁定，单击同一点或按 Esc 解锁。方向键每次移动一像素，按住 Shift 每次移动十像素。只看双目支持点时，其他位置显示为深灰色。</p>
+</details></main>
+<script>
+const cam=__CAM__, N=1520, $=id=>document.getElementById(id);
+const adaptive=cam.mode==='adaptive', [near,far]=cam.range_m||[1,4.8];
+const source=adaptive?['','双目支持','邻域补全','模型推算']:['','双目支持','砖墙平面','其他平面','物体粗估'];
+const colors=[[255,152,67],[250,221,119],[106,215,180],[40,156,180],[51,93,160],[34,32,75]],cat=[[0,0,0],[24,139,115],[70,169,214],[119,116,162],[218,141,64]];
+const samples=cam.samples||[['A','左下玩偶',263,1322],['B','鸭嘴',575,566],['C','书本',539,717],['D','砖缝拐角',515,1117],['E','出风口',1040,990],['F','远处墙角',753,349]];
+const normalize=m=>Math.min(1,Math.max(0,(m-near)/(far-near)));
+$('nearLabel').textContent='近 '+near.toFixed(1)+' m';
+$('farLabel').textContent=far.toFixed(1)+' m 远';
+if(adaptive){
+ $('method').textContent='双目测距与相对深度融合';
+ $('completion').textContent='其余根据本图的相对深度和邻近匹配点平滑补全。';
+ $('explanation').textContent='双目匹配点确定米制尺度，Depth Anything V2 Small 提供当前画面的相对远近。邻域补全由附近的双目匹配修正，模型推算主要依靠整图的尺度关系。颜色范围按图调整，示例点自动选取。数值仅供粗估。';
+}
+let data,locked=false,u=adaptive?760:515,v=adaptive?760:1117,mid=false,mode=0,strict=false;
+const pics=[...document.querySelectorAll('.pic')];
+const image=src=>new Promise((resolve,reject)=>{let i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=src});
+function value(u,v){
+ let i=(v*N+u)*4,z=(data[i]*256+data[i+1])*.001,dx=u-cam.cx,dy=v-cam.cy,r=(dx*dx+dy*dy)*1e-6,w=z*(1+cam.k[0]*r+cam.k[1]*r*r)/cam.f,
+ x=dx*w,y=dy*w;
+ if(mid){x-=cam.right[0]/2;y-=cam.right[1]/2;z-=cam.right[2]/2}
+ return [x,y,z,Math.sqrt(x*x+y*y+z*z),data[i+2]]
+}
+function show(){
+ const [x,y,z,d,k]=value(u,v),valid=!strict||k===1;
+ $('uv').textContent=u+', '+v;
+ for(const [id,q] of [['px',x],['py',y],['pz',z],['dist',d]])$(id).textContent=valid?(Math.abs(q)<.005?0:q).toFixed(2):'—';
+ $('type').textContent=valid?source[k]:'无可靠匹配';
+ $('guide').textContent=locked?'已锁定 · 方向键微调 · Esc 解锁':'移动查看 · 单击锁定 · 方向键微调';
+ $('tick').style.left=normalize(mode===0?d:z)*100+'%';
+ $('tick').style.display=valid?'':'none';
+ for(const pic of pics){
+  let p=pic.querySelector('.pointer');p.style.left=(u+.5)/N*100+'%';p.style.top=(v+.5)/N*100+'%';
+  for(let m of pic.querySelectorAll('.marker'))m.style.visibility=(Math.hypot(m.dataset.u-u,m.dataset.v-v)<40&&!document.body.classList.contains('poster'))?'hidden':'visible'
+ }
+ Array.from($('choices').children).forEach((b,i)=>b.classList.toggle('on',u==b.dataset.u&&v==b.dataset.v))
+}
+function draw(){
+ mid=$('origin').selectedIndex===1;mode=$('mode').selectedIndex;strict=$('strict').checked;
+ const g=$('map').getContext('2d'),buf=g.createImageData(N,N),out=buf.data;
+ const lut=Array.from({length:3801},(_,i)=>{let a=i/760,j=Math.min(4,Math.floor(a)),t=a-j;return colors[j].map((v,k)=>v*(1-t)+colors[j+1][k]*t)});
+ for(let y=0,i=0;y<N;y++)for(let x=0;x<N;x++,i+=4){
+  let q=value(x,y),k=q[4],rgb=(strict&&k!==1)?[31,39,46]:mode===2?cat[k]:lut[Math.round(normalize(q[3-mode])*3800)];
+  out[i]=rgb[0];out[i+1]=rgb[1];out[i+2]=rgb[2];out[i+3]=255
+ }
+ g.putImageData(buf,0,0);
+ $('title').textContent=$('mode').selectedOptions[0].textContent;
+ $('scale').style.display=mode===2?'none':'flex';
+ document.querySelectorAll('.legend').forEach(e=>e.remove());
+ if(mode===2){let el=document.createElement('div');el.className='legend small';el.style.fontSize='11px';el.innerHTML=source.slice(1).map((s,i)=>'<span style="color:rgb('+cat[i+1]+')">■ </span>'+s).join(' ');$('scale').after(el)}
+ $('choices').replaceChildren();$('key').replaceChildren();
+ document.querySelectorAll('.marker').forEach(e=>e.remove());
+ for(let [id,name,x,y] of samples){
+  let [,,z,d,k]=value(x,y);
+  if(strict&&k!==1)continue;
+  for(let pic of pics){
+   let e=document.createElement('span');e.className='marker';e.textContent=id;e.dataset.u=x;e.dataset.v=y;
+   e.style.left=(x+.5)/N*100+'%';e.style.top=(y+.5)/N*100+'%';if($('marks').checked)pic.append(e)
+  }
+  let b=document.createElement('button');b.innerHTML='<b>'+id+'</b>'+name+'<strong>'+(mode===2?source[k]:(mode===1?z:d).toFixed(2)+' m')+'</strong>';
+  b.onclick=()=>{u=x;v=y;locked=true;show()};b.dataset.u=x;b.dataset.v=y;$('choices').append(b);
+  let cell=document.createElement('div');cell.innerHTML='<b>'+id+'</b>'+name+'<strong>≈ '+d.toFixed(2)+' m</strong><span class="small">'+source[k]+'</span>';$('key').append(cell)
+ }
+ show()
+}
+async function init(){
+ const [l,img]=await Promise.all([image('data:image/jpeg;base64,__JPG__'),image('data:image/png;base64,__DEPTH__')]);
+ for(let pic of pics){
+  const c=pic.querySelector('canvas');c.width=c.height=N;
+  function pos(ev){
+   let r=c.getBoundingClientRect(),clip=t=>Math.min(N-1,Math.max(0,Math.floor(t*N)));
+   return [clip((ev.clientX-r.left)/r.width),clip((ev.clientY-r.top)/r.height)]
+  }
+  pic.onpointermove=e=>{if(!locked&&e.pointerType!=='touch'){[u,v]=pos(e);show()}};
+  pic.onclick=e=>{let [x,y]=pos(e);locked=!locked||x!==u||y!==v;u=x;v=y;show()}
+ }
+ $('photo').getContext('2d').drawImage(l,0,0);
+ let g=$('map').getContext('2d');g.drawImage(img,0,0);data=g.getImageData(0,0,N,N).data;
+ for(let el of document.querySelectorAll('select,input[type=checkbox]'))el.onchange=draw;
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){locked=false;show();return}
+  if(e.target.tagName==='SELECT')return;
+  let delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!delta)return;
+  e.preventDefault();let step=e.shiftKey?10:1;
+  u=Math.min(N-1,Math.max(0,u+delta[0]*step));v=Math.min(N-1,Math.max(0,v+delta[1]*step));locked=true;show()
+ });
+ draw();window.ready=true
+}
+init()
+</script></html>

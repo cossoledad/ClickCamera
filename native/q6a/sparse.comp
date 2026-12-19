@@ -1,0 +1,115 @@
+#version 450
+// Rectified 760 px images. Descriptors every 2 pixels, queries every 4.
+layout(local_size_x=64) in;
+const int W=760, D=380, Q=190;
+layout(std430, binding=0) buffer Data {
+    uint pixels[2*W*W/4];
+    uvec4 descriptors[2*D*D];
+    ivec2 proposals[Q*Q];
+    vec2 results[Q*Q];
+};
+
+int gray(int i) {
+    return int((pixels[i/4] >> (8*(i%4))) & 255u);
+}
+
+#if defined(DESCRIBE)
+// Binary intensity comparisons over a 17x17 patch. Include both long and
+// short baselines so the code remains useful at corners and sloping edges.
+void main(){
+    int k=int(gl_GlobalInvocationID.x);
+    if(k>=2*D*D) return;
+    int x=k%D, y=(k/D)%D;
+    if(x<5 || x>=D-5 || y<5 || y>=D-5){ descriptors[k]=uvec4(0);return; }
+    int p=(k/(D*D))*W*W+2*(y*W+x);
+    int center=gray(p);
+    int mn=255,mx=0;
+    uvec4 bits=uvec4(0);
+    for(int i=0;i<25;i++){
+        int delta=3*(i%5-2)+3*W*(i/5-2);
+        int a=gray(p+delta);
+        mn=min(mn,a);mx=max(mx,a);
+        bits=(bits<<1) | uvec4(lessThan(ivec4(a,gray(p+delta-2),gray(p+delta-2*W),a),
+                                      ivec4(center,gray(p+delta+2),gray(p+delta+2*W),gray(p-delta+W))));
+    }
+    descriptors[k]= mx-mn>=6 ? bits : uvec4(0);
+}
+
+#elif defined(SEARCH)
+int distanceTo(uvec4 a, int at) {
+    uvec4 b=descriptors[at];
+    ivec4 h=bitCount(a^b);
+    return all(equal(b,uvec4(0))) ? 128 : h.x+h.y+h.z+h.w;
+}
+void main(){
+    int k=int(gl_GlobalInvocationID.x);
+    if(k>=Q*Q)return;
+    int x=2*(k%Q), y=2*(k/Q);
+    proposals[k]=ivec2(0);
+    if(x<17 || y<7 || y>=D-7)return;
+    uvec4 a=descriptors[y*D+x];
+    if(all(equal(a,uvec4(0))))return;
+    int base=D*D+y*D+x;
+    int best=128, second=128, disp=0, row=0;
+    int prev1=128, prev2=128, prev3=128, prefix=128;
+    int upper=min(x-5,275);
+    // Keep the best competing disparity outside the winner's immediate basin.
+    for(int d=12;d<=upper;d++){
+        int cost=128,dy=0;
+        for(int j=-2;j<=2;j++){
+            int c=distanceTo(a,base-d+j*D);
+            if(c<cost){cost=c;dy=j;}
+        }
+        prefix=min(prefix,prev3);
+        prev3=prev2;prev2=prev1;prev1=cost;
+        if(cost<best){
+            second=prefix;
+            best=cost;disp=d;row=dy;
+        }else if(d-disp>2)second=min(cost,second);
+    }
+    if(best>30 || second-best<2 || best*10>second*9)return;
+    // Reverse search from the winning right patch. Reject non-mutual matches.
+    uvec4 b=descriptors[base-disp+row*D];
+    int end=min(275,D-6-x+disp);
+    for(int d=12;d<=end;d++){
+        if(abs(d-disp)<=1)continue;
+        if(distanceTo(b,y*D+x-disp+d)<best)return;
+    }
+    proposals[k]=ivec2(2*disp,2*row);
+}
+
+#elif defined(REFINE)
+float correlation(int a,int b){
+    int sa=0,sb=0,aa=0,bb=0,ab=0;
+    for(int j=-6;j<=6;j+=2)for(int i=-6;i<=6;i+=2){
+        int d=i+j*W;
+        int l=gray(a+d), r=gray(b+d);
+        sa+=l; sb+=r; aa+=l*l; bb+=r*r; ab+=l*r;
+    }
+    int va=49*aa-sa*sa,vb=49*bb-sb*sb;
+    if(min(va,vb)<49*49*3)return -1.;
+    return float(49*ab-sa*sb)*inversesqrt(float(va)*float(vb));
+}
+void main(){
+    int k=int(gl_GlobalInvocationID.x);
+    if(k>=Q*Q)return;
+    results[k]=vec2(0);
+    ivec2 p=proposals[k];
+    if(p.x==0)return;
+    int a=4*(k%Q)+4*(k/Q)*W;
+    int b=W*W+a-p.x+p.y*W;
+    float peak=-1.;
+    int off=0, shift=0;
+    for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){
+        float c=correlation(a,b+i+j*W);
+        if(c>peak){peak=c;off=i;shift=j;}
+    }
+    if(peak<0.82)return;
+    int mid=b+off+shift*W;
+    float l=correlation(a,mid-1),r=correlation(a,mid+1);
+    float curvature=2.*peak-l-r;
+    if(curvature<0.004)return;
+    float sub=clamp(0.5*(r-l)/curvature,-0.5,0.5);
+    results[k]=vec2(float(p.x-off)-sub, min(peak,1.));
+}
+#endif

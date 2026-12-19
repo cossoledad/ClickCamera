@@ -1,0 +1,10 @@
+[0;93m2026-12-19 15:44:55.425487309 [W:onnxruntime:Default, device_discovery.cc:325 DiscoverDevicesForPlatform] GPU device discovery failed: device_discovery.cc:92 ReadFileContents Failed to open file: "/sys/class/drm/card1/device/vendor"[m
+ort 0 1916.57 ms 0.04920635 8.209534
+ort 1 1968.69 ms 0.04920635 8.209534
+ort 2 1958.19 ms 0.04920635 8.209534
+ort 3 1961.63 ms 0.04920635 8.209534
+ort 4 1958.28 ms 0.04920635 8.209534
+ort 5 1955.99 ms 0.04920635 8.209534
+ort 6 1956.82 ms 0.04920635 8.209534
+median_ms 1958.2336114253849
+shape (518, 518)

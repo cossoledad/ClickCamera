@@ -1,0 +1,133 @@
+<style>
+  body {background:#f3f6f7}
+  main {max-width:max(1040px,calc(200vh - 720px));padding-top:0}
+  .demo-nav,.demo-brand,.demo-actions,.demo-upload,.demo-export summary,.demo-help{
+    display:flex;align-items:center;gap:10px
+  }
+  .demo-nav{justify-content:space-between;border-bottom:1px solid #d6dfe1;padding:15px 0}
+  .demo-brand{font:700 20px Arial;letter-spacing:-.5px}
+  .demo-brand svg{color:#087b71}
+  .demo-local{color:#44635e;font:13px "Microsoft YaHei",sans-serif;letter-spacing:0}
+  .demo-local::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#1b9a74;margin:0 7px 2px}
+  .demo-actions{font-size:14px}
+  .demo-upload,.demo-export summary{padding:8px 14px;border-radius:7px;font-size:14px;line-height:20px}
+  .demo-upload{color:white;background:#00685e;border:1px solid #00685e;font-weight:600}
+  .demo-upload:hover{color:white;background:#00574f}
+  .demo-export{position:relative;margin:0}
+  .demo-export summary{list-style:none;background:white;border:1px solid #c6d1d5;color:#15333b}
+  .demo-export summary:hover{border-color:#00685e}
+  .demo-menu{position:absolute;z-index:8;width:222px;right:0;top:calc(100% + 7px);padding:5px;background:white;border:1px solid #dce5e8;border-radius:10px;box-shadow:0 8px 32px #0f30341a}
+  .demo-menu a,.demo-menu button{display:block;text-decoration:none;text-align:left;width:100%;padding:8px 10px;border:0;color:#1a3541;border-radius:5px}
+  .demo-menu a:hover,.demo-menu button:hover{background:#e7f4f1}
+  .demo-help{font-size:13px;color:#506776;flex-wrap:wrap;gap:5px 12px;margin:12px 0}
+  .demo-help a{color:#00685e;text-decoration:underline;text-underline-offset:3px}
+  #filename{font-weight:600;color:#00685e;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #feedback:not(:empty){margin-bottom:14px;padding:9px 14px;border-radius:7px;background:#fff2dc;color:#864404}
+  #working,#droptarget{position:fixed;inset:0;background:#0d252eb8;z-index:10;place-items:center;padding:22px}
+  #working:not([hidden]),#droptarget:not([hidden]){display:grid}
+  #droptarget{pointer-events:none;outline:3px dashed white;outline-offset:-24px;color:white;font-size:22px}
+  #working div{background:white;border-radius:14px;padding:28px 34px;text-align:center;max-width:100%;overflow-wrap:anywhere}
+  #working strong{display:block;font-size:18px;margin:12px 0 6px}
+  #working div::before{content:"";display:inline-block;width:28px;height:28px;border-radius:50%;border:3px solid #d3e6e3;border-top-color:#00685e;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  h1{font-size:21px}
+  @media(max-width:760px){.demo-local{display:none}.demo-brand{font-size:16px;gap:5px}.demo-brand svg{width:24px}
+    .demo-actions{gap:6px}.demo-upload,.demo-export summary{font-size:13px;padding:7px;gap:4px}.demo-actions svg{display:none}
+    .demo-help{font-size:12px}#filename{max-width:70%}.demo-nav{padding:12px 0}}
+</style>
+<nav class="demo-nav" aria-label="深度图工具">
+  <div class="demo-brand">
+    <svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+      <path d="M3 10V6q0-3 3-3h5m10 0h5q3 0 3 3v4M3 22v4q0 3 3 3h5m10 0h5q3 0 3-3v-4"/>
+      <circle cx="10.5" cy="16" r="4"/><circle cx="21.5" cy="16" r="4"/>
+    </svg>
+    ClickCamera <span class="demo-local">本机计算</span>
+  </div>
+  <div class="demo-actions">
+    <input id="pick" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden>
+    <button class="demo-upload" id="upload">
+      <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M10 13V2m-5 5 5-5 5 5M2 12v5h16v-5"/></svg>
+      上传双目图
+    </button>
+    <details class="demo-export" id="exports">
+      <summary>下载结果 <svg width="13" height="13" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></summary>
+      <div class="demo-menu">
+        <button id="saveColor">当前彩色图 · PNG</button>
+        <a href="/__KEY__/Z_mm.png" download>深度 Z · 16 位 PNG / mm</a>
+        <a href="/__KEY__/distance_mm.png" download>距离 D · 16 位 PNG / mm</a>
+        <a href="/__KEY__/points.npz" download>三维坐标 · NPZ / m</a>
+        <a href="/__KEY__/viewer.html" download>离线查看器 · HTML</a>
+        <a href="/__KEY__/source.png" download>估算来源 · PNG</a>
+        <a href="/__KEY__/camera.json" download>相机参数 · JSON</a>
+      </div>
+    </details>
+  </div>
+</nav>
+<div class="demo-help">
+  <span id="filename">原固定场景示例</span><a id="reset" href="/" hidden>返回示例</a>
+  <span>可拖入一张 3040 × 1520 左右并排图 · JPG / PNG · 最大 24 MB</span>
+  <span>上传后按当前画面估算 · 同一双目相机可更换机位</span>
+</div>
+<div id="feedback" role="alert">__WARNING__</div>
+<div id="working" hidden role="status"><div><strong>正在计算深度图</strong><span id="progress" class="small"></span></div></div>
+<div id="droptarget" hidden>松开以上传双目图</div>
+<script>
+(() => {
+  const el = id => document.getElementById(id);
+  const pick = el('pick'), busy = el('working'), menu = el('exports');
+  const key = '__KEY__';
+  if (key !== 'example') {
+    el('filename').textContent = sessionStorage.getItem('/'+key) || '上传结果';
+    el('reset').hidden = false;
+  }
+  async function compute(files) {
+    if (!files.length || !busy.hidden) return;
+    const file = files[0], feedback = el('feedback');
+    if (files.length !== 1) {
+      feedback.textContent = '每次请选择一张左右并排的双目图。';
+      return;
+    }
+    if (!file.size || file.size > 24 * 1024 * 1024) {
+      feedback.textContent = '请上传非空且不超过 24 MB 的图片。';
+      return;
+    }
+    busy.hidden = false;
+    el('progress').textContent = file.name;
+    try {
+      const response = await fetch('/compute', {method:'POST', body:file});
+      const path = await response.text();
+      if (!response.ok) throw new Error(path);
+      sessionStorage.setItem(path, file.name);
+      location.replace(path);
+    } catch (error) {
+      busy.hidden = true;
+      feedback.textContent = error instanceof TypeError ? '无法连接本机服务，请确认 Demo 正在运行。' : error.message;
+    }
+  }
+  el('upload').onclick = () => pick.click();
+  pick.addEventListener('change', () => { compute(pick.files); pick.value = ''; });
+  document.addEventListener('dragover', event => {
+    event.preventDefault();
+    if (busy.hidden) el('droptarget').hidden = false;
+  });
+  document.addEventListener('dragleave', event => {
+    if (!event.relatedTarget) el('droptarget').hidden = true;
+  });
+  document.addEventListener('drop', event => {
+    event.preventDefault();
+    el('droptarget').hidden = true;
+    compute(event.dataTransfer.files);
+  });
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target) || event.target.closest('.demo-menu')) menu.open = false;
+  });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') menu.open = false; });
+  el('saveColor').onclick = () => el('map').toBlob(blob => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = ['distance','depth','source'][el('mode').selectedIndex] + '-color.png';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  });
+})();
+</script>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Q6A 双目深度对比</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f7;color:#192c39;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;margin:0}
+main{max-width:1240px;margin:auto;padding:30px}h1{font-size:30px;margin:4px 0 18px;letter-spacing:.03em}b{color:#00716c}
+header,.line,nav,.legend{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav{justify-content:flex-start;gap:4px}button,select{font:inherit;font-weight:500;color:#263d51;cursor:pointer;padding:8px 14px;border:1px solid #d4dfe5;border-radius:7px;background:white}
+button.on{background:#006c67;color:white;border-color:transparent}
+section{background:white;padding:20px;border-radius:12px;border:1px solid #dce4e8}
+article{display:grid;grid-template-columns:1.12fr 1fr;gap:20px}
+.scene{position:relative;aspect-ratio:1;overflow:hidden;border-radius:7px;cursor:ew-resize;touch-action:none;margin-top:12px;background:#dce4e8;--split:50%}
+.scene img{width:100%;position:absolute;inset:0;pointer-events:none;user-select:none}
+#l{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.divider{position:absolute;height:100%;width:2px;left:var(--split);background:white;box-shadow:0 0 3px #253757}
+.divider:after{content:"◀  ▶";white-space:pre;position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);background:white;border-radius:20px;padding:6px 8px;font-size:10px;color:#006c67}
+.legend{margin-top:12px;font-size:13px}.ramp{flex:1;border-radius:8px;height:8px;background:linear-gradient(to right,#ff9843,#fadd77,#6ad7b4,#289cb4,#335da0,#22204b)}
+.heat{background:linear-gradient(to right,#000004,#420a68,#932667,#dd513a,#fca50a,#fcffa4)}
+p,small{color:#536a7a}small{font-size:13px}p{margin:12px 0 0}h2{font-size:17px;margin:0 0 10px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}.num{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;margin-bottom:20px}
+td,th{text-align:right;border-bottom:1px solid #e1e8ed;padding:9px 3px}td:first-child,th:first-child{text-align:left}th{font-weight:500;color:#536a7a}tr:last-child td{color:#006c67;font-weight:600}
+input{width:100%;accent-color:#00716c;cursor:ew-resize;margin:10px 0 0}
+@media(max-width:920px){article{grid-template-columns:1fr}main{padding:14px}section{padding:14px}nav{margin-bottom:14px}h1{font-size:24px}}
+</style>
+<main>
+<header><div><b>RADXA DRAGON Q6A　/　VULKAN + HTP</b><h1>双目深度实测</h1></div>
+<nav id="tabs"></nav></header>
+<article>
+<section>
+<div class="line"><select id="left" aria-label="左侧图层"><option value="380">SGBM 380</option><option value="760">SGBM 760</option><option value="input">左镜头原图</option></select>
+<select id="right" aria-label="右侧图层"><option value="sparse">GPU 稀疏匹配</option><option value="sparseDiff">稀疏与 760 的差值</option><option value="380Diff">380 与 760 的差值</option></select></div>
+<div class="scene" id="view"><img id="r" alt="右图"><img id="l" alt="左图"><div class="divider"></div></div>
+<input type="range" value="50" id="slider" aria-label="左右分界位置">
+<div class="legend"><span id="low"></span><div class="ramp"></div><span id="high"></span></div>
+<div class="legend" id="delta"><span>差值 0</span><div class="ramp heat"></div><span>≥ 20 cm</span></div>
+<p>拖动分界线对比同一位置。每个场景的三幅深度图共用色标，差值取绝对值。</p>
+</section>
+<div>
+<div class="cards"><section><small>稀疏方案每帧耗时</small><div class="num" id="total"></div><b id="speed"></b></section>
+<section><small>参与融合的双目点</small><div id="hits" class="num"></div><small>输出 1520 × 1520</small></section></div>
+<section><h2>每帧中位耗时 · 毫秒</h2>
+<table><thead><tr><th>方案</th><th>双目</th><th>NPU</th><th>融合</th><th>总计</th></tr></thead><tbody id="latency"></tbody></table>
+<h2>相对 SGBM 760 的深度差 · 厘米</h2>
+<table><thead><tr><th>方案</th><th>平均</th><th>P50</th><th>P95</th><th>边缘 P95</th></tr></thead><tbody id="quality"></tbody></table>
+<small id="note"></small>
+<p>三种方案共用同一 NPU 模型。双目与 NPU 并行，计时从已解码双目图到输出 Z，不含采集、显示或存盘。</p>
+<p>以 SGBM 760 作对照，未使用实测距离真值。边缘指参考深度在 9 × 9 邻域内变化超过 10 cm 的像素。</p></section>
+</div></article></main>
+<script>
+const scenes=/*DATA*/[];
+const $=id=>document.getElementById(id),labels={"760":"SGBM 760","380":"SGBM 380",sparse:"GPU 稀疏"};
+let active=0;
+function draw(){
+ const s=scenes[active],t=s.stats,m=t.sparse;
+ $("l").src=s[$("left").value];$("r").src=s[$("right").value];
+ $("delta").style.display=$("right").value.endsWith("Diff")?"flex":"none";
+ $("low").textContent="近 "+s.lo.toFixed(1)+" m";$("high").textContent=s.hi.toFixed(1)+" m 远";
+ $("total").textContent=m.total_ms.toFixed(1)+" ms";
+ $("speed").textContent="相对 380 的加速比 "+(t["380"].total_ms/m.total_ms).toFixed(1)+"×";
+ $("hits").textContent=m.accepted.toLocaleString();
+ $("note").textContent="预热后计时帧数为 760 档 "+t["760"].frames+" 帧、380 档 "+t["380"].frames+" 帧、稀疏方案 "+m.frames+" 帧。GPU 提交至完成 "+m.gpu_ms.toFixed(1)+" ms，已计入双目耗时。";
+ function rows(methods,fields){return methods.map(key=>"<tr><td>"+labels[key]+"</td>"+fields.map(f=>"<td>"+t[key][f].toFixed(1)+"</td>").join("")+"</tr>").join("")}
+ $("latency").innerHTML=rows(["760","380","sparse"],["stereo_ms","htp_ms","fuse_ms","total_ms"]);
+ $("quality").innerHTML=rows(["380","sparse"],["mae_cm","p50_cm","p95_cm","edge_p95_cm"]);
+ [...$("tabs").children].forEach((b,i)=>{b.classList.toggle("on",i===active);b.setAttribute("aria-pressed",i===active)});
+}
+scenes.forEach((item,i)=>{let b=document.createElement("button");b.textContent=item.name;b.onclick=()=>{active=i;draw()};$("tabs").appendChild(b)});
+$("left").onchange=$("right").onchange=draw;
+const slider=$("slider"),view=$("view");
+slider.oninput=()=>view.style.setProperty("--split",slider.value+"%");
+function move(e){const box=view.getBoundingClientRect();slider.value=100*(e.clientX-box.left)/box.width;slider.oninput()}
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);move(e)};
+view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))move(e)};
+draw()
+</script>
+</html>
