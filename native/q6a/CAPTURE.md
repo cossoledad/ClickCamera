@@ -4,7 +4,7 @@
 
 ## 复测
 
-在板端含 [capture.cpp](capture.cpp) 的目录下执行。只依赖 Linux V4L2 头文件、g++、pkg-config 和 OpenCV 4。现有 Q6A 已在 `~/clickcamera-q6a/capture-test` 放置源码和可执行程序。
+在板端含 [capture.cpp](capture.cpp) 和 [uvc.hpp](uvc.hpp) 的目录下执行。只依赖 Linux V4L2 头文件、g++、pkg-config 和 OpenCV 4。现有 Q6A 已在 `~/clickcamera-q6a/capture-test` 放置源码和可执行程序。测试期间避免同时从网页拍摄，两者共用相机。
 
 ```bash
 ls -l /dev/v4l/by-id/

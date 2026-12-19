@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Run as radxa, not root. Keep config, pairing code and runtime outside releases.
+set -euo pipefail
+umask 077
+base="$HOME/.local/share/clickcamera"
+src=$(cd "$(dirname "$0")/.." && pwd)
+cd "$src"
+[[ $(id -un) == radxa && $HOME == /home/radxa ]] || { echo "Deploy as radxa"; exit 1; }
+mkdir -p "$base/releases"
+exec 9>"$base/deploy.lock"
+flock -n 9 || { echo "Another deployment is running"; exit 1; }
+config="$base/config.toml"
+key="$base/access"
+link() {
+    ln -sfn "$1" "$base/.$2-next"
+    mv -Tf "$base/.$2-next" "$base/$2"
+}
+previous=$(readlink "$base/current" || true)
+case "${1:-install}" in
+install)
+    if [[ ! -d "$base/assets" ]]; then
+        runtime=${RUNTIME:-"$HOME/clickcamera-q6a"}
+        tmp=$(mktemp -d "$base/runtime.XXXXXXXX")
+        cp -a "$runtime"/{py,depth_anything_v2-onnx-w8a16,depth-anything-v2-small.onnx} "$tmp/"
+        mv -T "$tmp" "$base/assets"
+    fi
+    if [[ ! -f "$config" ]]; then cp station/config.toml "$config"; fi
+    if [[ ! -f "$key" ]]; then
+        python3 -c 'import secrets;print(secrets.randbelow(90000000)+10000000, secrets.token_urlsafe(32))' > "$key"
+    fi
+    release=$(mktemp -d "$base/releases/$(date +%Y%m%d-%H%M%S)-XXXX")
+    cp -R station/{start.sh,build.sh,camera.cpp,engine.py,server.py,web} \
+        native/{depth.hpp,stereo.cpp,fusion.cpp} scene/fit.json \
+        native/q6a/{compute.hpp,uvc.hpp,sparse.cpp,sparse.comp,probe.cpp,qnn.py} "$release/"
+    ln -s "$base/assets"/{py,depth_anything_v2-onnx-w8a16,depth-anything-v2-small.onnx} "$release/"
+    chmod +x "$release"/*.sh
+    # Web and Python changes can reuse the last native build.
+    fingerprint=$(cd "$release" && sha256sum ./*.cpp ./*.hpp ./*.comp build.sh)
+    if [[ -n "$previous" && -f "$previous/build.inputs" && "$fingerprint" == "$(cat "$previous/build.inputs")" && -z "${REBUILD:-}" ]]; then
+        cp "$previous"/{camera.so,DESCRIBE.spv,SEARCH.spv,REFINE.spv} "$release/"
+    else
+        "$release/build.sh"
+    fi
+    printf '%s\n' "$fingerprint" > "$release/build.inputs"
+    ;;
+rollback)
+    release=$(readlink "$base/previous")
+    [[ -n "$previous" && -x "$release/start.sh" ]] || exit 1 ;;
+*) echo "Usage: bash station/deploy.sh [install|rollback]"; exit 2 ;;
+esac
+"$release/start.sh" --config "$config" --key "$key" --check
+port=$(python3 -c 'import tomllib,sys;print(tomllib.load(open(sys.argv[1],"rb"))["server"]["port"])' "$config")
+if ! cmp -s station/clickcamera.service /etc/systemd/system/clickcamera.service; then
+    sudo install -m 644 station/clickcamera.service /etc/systemd/system/clickcamera.service
+    sudo systemctl daemon-reload
+fi
+sudo systemctl enable clickcamera.service
+link "$release" current
+healthy() {
+    sudo systemctl restart clickcamera.service || return 1
+    for ((i=0; i<45; i++)); do
+        if curl --noproxy '*' --max-time 1 -fs "http://127.0.0.1:$port/health" | grep -q '"ready": true'; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+if ! healthy; then
+    echo "Health check failed" >&2
+    if [[ -n "$previous" ]]; then
+        link "$previous" current
+        healthy && echo "Restored $previous" >&2
+    fi
+    exit 1
+fi
+if [[ -n "$previous" ]]; then link "$previous" previous; fi
+echo "Active: $release"
+echo "Pairing code: run cut -d' ' -f1 $key on the board"
+systemctl is-enabled clickcamera.service
+systemctl is-active clickcamera.service

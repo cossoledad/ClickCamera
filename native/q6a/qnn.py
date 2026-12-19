@@ -16,7 +16,7 @@ def params(info):
 
 
 class Htp:
-    def __init__(self, variant="rhs", cache=False):
+    def __init__(self, variant="rhs", cache=False, profile=True):
         root = Path("depth_anything_v2-onnx-w8a16")
         meta = json.loads((root / "metadata.json").read_text())["model_files"][0]
         self.input = params(meta["inputs"][0])
@@ -27,7 +27,7 @@ class Htp:
         ort.register_execution_provider_library(qnn.get_ep_name(), qnn.get_library_path())
         dev = next(d for d in ort.get_ep_devices() if d.ep_name == qnn.get_ep_name())
         opt = ort.SessionOptions()
-        opt.enable_profiling = True
+        opt.enable_profiling = profile
         opt.intra_op_num_threads = 4
         opt.add_session_config_entry("session.intra_op.allow_spinning", "0")
         if variant == "rhs":

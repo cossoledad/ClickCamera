@@ -1,0 +1,23 @@
+[Unit]
+Description=ClickCamera LAN snapshots
+After=network.target cdsprpcd.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=radxa
+SupplementaryGroups=video render
+WorkingDirectory=/home/radxa/.local/share/clickcamera/current
+ExecStart=/bin/bash ./start.sh --config /home/radxa/.local/share/clickcamera/config.toml --key /home/radxa/.local/share/clickcamera/access
+Restart=always
+RestartSec=4
+TimeoutStopSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+LimitCORE=0
+MemoryMax=1800M
+
+[Install]
+WantedBy=multi-user.target

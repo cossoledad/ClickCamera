@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f7f6">
+<title>ClickCamera · 相机</title>
+<link rel="icon" href="/iris.svg">
+<link rel="stylesheet" href="/app.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="camera" viewBox="0 0 24 24"><path d="M8 5l1.5-2h5L16 5h4a2 2 0 012 2v12a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2z"/><circle cx="12" cy="13" r="4"/></symbol>
+ <symbol id="focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
+ <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v3a2 2 0 002 2h14a2 2 0 002-2v-3"/></symbol>
+ <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4a1 1 0 011-1h5m6 0h5a1 1 0 011 1v5M3 15v5a1 1 0 001 1h5m6 0h5a1 1 0 001-1v-5"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+ <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h8m4 0h4M4 17h4m4 0h8"/><circle cx="14" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></symbol>
+ <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
+ <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+ <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 6"/></symbol>
+ <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+ <symbol id="compare" viewBox="0 0 24 24"><path d="M12 2v20M8 5H4a1 1 0 00-1 1v12a1 1 0 001 1h4m8 0h4a1 1 0 001-1V6a1 1 0 00-1-1h-4"/></symbol>
+</svg>
+<main id="pair" hidden>
+<form id="login">
+ <img src="/iris.svg" width="48" alt=""><h1>ClickCamera</h1>
+ <p>输入设备的 8 位访问码，连接相机</p>
+ <label for="pin">访问码</label>
+ <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{8}" required maxlength="8" autocomplete="current-password" placeholder="••••••••">
+ <button class="primary">连接相机</button>
+ <small id="loginError" role="alert"></small>
+</form>
+</main>
+<div id="app" hidden>
+<header><div class="wrap line">
+ <div class="brand"><img src="/iris.svg" width="34" alt="">ClickCamera</div>
+ <div class="tools"><span id="status" role="status">正在连接</span><button id="settingsBtn" class="icon" aria-label="设备信息"><svg><use href="#settings"/></svg></button></div>
+</div></header>
+<main class="wrap layout">
+ <section id="viewer" aria-label="照片查看器">
+  <div class="line toolbar">
+   <div id="tabs"><button data-tab="photo" class="selected"><svg><use href="#photo"/></svg>原图</button><button data-tab="depth"><svg><use href="#layers"/></svg>深度</button><button data-tab="compare"><svg><use href="#compare"/></svg>对比</button></div>
+   <div class="tools"><button class="icon" id="download" aria-label="下载照片"><svg><use href="#save"/></svg></button><button class="icon" id="expandBtn" aria-label="放大查看"><svg><use id="zoomIcon" href="#expand"/></svg></button></div>
+  </div>
+  <div id="viewport">
+   <div id="empty"><svg><use href="#camera"/></svg><strong>等待拍摄</strong><span>拍摄后即可查看画面和深度</span></div>
+   <div id="frame" hidden>
+    <canvas id="picture" aria-label="点选画面查看深度" tabindex="0"></canvas>
+    <canvas id="heat" hidden></canvas>
+    <div id="marker" hidden></div>
+    <div id="split" hidden><span>‹　›</span></div>
+    <div id="reading" hidden></div>
+   </div>
+  </div>
+  <div class="line caption"><span id="date"></span><button id="eye" hidden>切换右图</button><span id="hint"></span></div>
+  <div id="legend" hidden><span id="near"></span><i></i><span id="far"></span></div>
+ </section>
+ <aside>
+  <section class="identity">
+   <div class="line"><h1 id="name"></h1><span id="mode"></span></div>
+   <div id="spec"></div>
+   <div class="shutter"><button id="shoot" class="primary"><svg><use href="#camera"/></svg><span>拍摄照片</span></button></div>
+  </section>
+  <section id="measurement" class="block">
+   <div class="line"><h2><svg><use href="#focus"/></svg><span id="metricTitle">点位测距</span></h2><span id="pixel"></span></div>
+   <div id="value"><strong>—</strong> <span></span></div>
+   <div id="axes" hidden><span>X<b></b></span><span>Y<b></b></span><span>Z<b></b></span></div>
+   <p id="note">点击拍摄，查看指定位置的估算距离。</p>
+  </section>
+  <details id="details" class="block" hidden>
+   <summary>拍摄信息<svg><use href="#chevron"/></svg></summary><dl id="stats"></dl>
+  </details>
+  <section class="block" id="history" hidden>
+   <div class="line"><h2><svg><use href="#clock"/></svg>最近拍摄</h2><button id="clear">清空</button></div>
+   <div id="recent"></div>
+  </section>
+ </aside>
+</main>
+</div>
+<dialog id="dialog"><div class="line"><h2 id="dialogTitle"></h2><button class="icon" id="closeBtn" aria-label="关闭"><svg><use href="#close"/></svg></button></div><div id="dialogContent"></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

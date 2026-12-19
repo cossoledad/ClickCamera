@@ -4,6 +4,7 @@
 
 | 任务 | 入口 |
 | --- | --- |
+| 用手机或电脑远程拍照、查看深度和测距 | [Q6A 局域网拍照站 · 访问、部署、升级与回退](station/README.md) |
 | 查看三组输入、测试日志和深度图 | [结果索引](results/README.md) · [离线交互对比](results/q6a/Q6A.html) |
 | 在 Radxa Q6A 上复测 | [稀疏匹配与性能](native/q6a/SPARSE.md) · [环境与模型](native/q6a/README.md) |
 | 在 Windows 选择图片、查看深度和测速 | [Win32 构建与测试](native/README.md) · [界面预览](results/win32/preview.png) |
